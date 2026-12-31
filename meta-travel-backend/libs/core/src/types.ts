@@ -39,6 +39,8 @@ export interface Prefs {
   group: Group;
   pace: Pace;
   level: Level;
+  /** 后台可配置的出行兴趣 code 多选；空数组表示不限 */
+  interests?: string[];
 }
 
 export type RiskParams = Record<string, string | number | string[]>;

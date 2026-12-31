@@ -6,6 +6,16 @@ import { SaveSiteConfigDto, SiteConfigService, SiteConfigView } from '@travel/mi
 export class SiteConfigController {
   constructor(private readonly siteConfig: SiteConfigService) {}
 
+  @Get('details')
+  details(@Query('platform') platform?: string): Promise<SiteConfigView | null> {
+    return this.siteConfig.get({ platform });
+  }
+
+  @Put('update')
+  update(@Body() dto: SaveSiteConfigDto): Promise<SiteConfigView> {
+    return this.siteConfig.save({ dto });
+  }
+
   @Get()
   get(@Query('platform') platform?: string): Promise<SiteConfigView | null> {
     return this.siteConfig.get({ platform });

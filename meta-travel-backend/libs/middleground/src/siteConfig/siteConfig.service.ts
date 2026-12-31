@@ -1,6 +1,7 @@
 import { Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { CacheService } from '@travel/redis';
+import { normalizeExtra, type SiteOptionCatalog } from '@travel/core';
 import { Repository } from 'typeorm';
 import {
   DEFAULT_SITE_CONFIG,
@@ -85,7 +86,7 @@ export class SiteConfigService {
     config.logoUrl = dto.logoUrl ?? null;
     config.iconUrl = dto.iconUrl ?? null;
     config.showPlatforms = dto.showPlatforms ?? DEFAULT_SITE_CONFIG.showPlatforms;
-    config.extra = dto.extra ?? {};
+    config.extra = normalizeExtra({ extra: dto.extra ?? {} });
 
     await this.configs.manager.transaction(async (manager) => {
       const saved = await manager.save(SiteConfig, config);
@@ -121,11 +122,23 @@ export class SiteConfigService {
     });
 
     if (this.cache) {
-      await this.cache.del({ key: CACHE_KEY });
-      // CacheService 只支持精确删除；按平台缓存会在 TTL 内自然失效（≤300s）
+      // CacheService 只支持精确删除；get() 使用 `${CACHE_KEY}:${platform || 'all'}`，保存后逐键失效避免 300s 旧值
+      for (const key of [`${CACHE_KEY}:all`, `${CACHE_KEY}:app`, `${CACHE_KEY}:console`]) {
+        await this.cache.del({ key });
+      }
     }
     const view = await this.get();
     return view ?? this.defaultView();
+  }
+
+  /** 面向 C 端的类型/选项字典：出行偏好与圈子类型共用同一配置来源。 */
+  async getOptions({ platform }: { platform?: string } = {}): Promise<SiteOptionCatalog> {
+    const config = await this.get({ platform });
+    const extra = normalizeExtra({ extra: config?.extra });
+    return {
+      preferenceOptions: extra.preferenceOptions,
+      circleTypes: extra.circleTypes,
+    };
   }
 
   private defaultView(): SiteConfigView {
@@ -162,7 +175,7 @@ export class SiteConfigService {
       logoUrl: config.logoUrl ?? null,
       iconUrl: config.iconUrl ?? null,
       showPlatforms: config.showPlatforms ?? DEFAULT_SITE_CONFIG.showPlatforms,
-      extra: config.extra ?? {},
+      extra: normalizeExtra({ extra: config.extra }),
       translations: translationMap,
       updatedAt: config.id && config.updatedAt instanceof Date ? config.updatedAt.toISOString() : '',
     };

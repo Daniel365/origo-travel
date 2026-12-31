@@ -1,13 +1,20 @@
 <script setup lang="ts">
 import type { TripSummary } from '@/api/types'
 import { circleApi, destinationApi, tripApi } from '@/api'
+import { localeManager } from '@/locales'
+import { handleApiResults } from '@/utils/pluginMethod/apiUtils'
 
 definePage({
   name: 'circlePublish',
 })
 
 const router = useRouter()
-const type = ref<'plan' | 'photo'>('plan')
+const siteConfig = useSiteConfigStore()
+const circleTypes = computed(() => siteConfig.circleTypes)
+const type = ref(circleTypes.value[0]?.code || 'plan')
+function circleTypeLabel(code: string) {
+  return circleTypes.value.find(item => item.code === code)?.label[localeManager.current] || code
+}
 const title = ref('')
 const content = ref('')
 const tripId = ref('')
@@ -19,14 +26,18 @@ const uploading = ref(false)
 const submitting = ref(false)
 
 onShow(async () => {
-  try {
-    const [tripList, destList] = await Promise.all([tripApi.list(1, 50), destinationApi.list()])
-    trips.value = tripList.list
-    destinations.value = destList
-  }
-  catch {
-    // 关联项失败不影响手写发布
-  }
+  await Promise.all([
+    handleApiResults({
+      api: () => tripApi.list(1, 50),
+      showErrorToast: false,
+      onSuccess: res => (trips.value = res.data?.list ?? []),
+    }),
+    handleApiResults({
+      api: () => destinationApi.list(),
+      showErrorToast: false,
+      onSuccess: res => (destinations.value = res.data ?? []),
+    }),
+  ])
 })
 
 function onTripPick(e: { detail: { value: string | number } }) {
@@ -95,24 +106,22 @@ async function submit() {
   if (submitting.value)
     return
   submitting.value = true
-  try {
-    await circleApi.create({
+  await handleApiResults({
+    api: () => circleApi.createPost({
       type: type.value,
       title: title.value.trim() || undefined,
       content: text,
       images: images.value,
       destinationCode: destinationCode.value || undefined,
       tripId: tripId.value || undefined,
-    })
-    uni.showToast({ title: i18nText('circles.published'), icon: 'success' })
-    router.pushTab({ name: 'circles' })
-  }
-  catch {
-    uni.showToast({ title: i18nText('circles.loadFailed'), icon: 'none' })
-  }
-  finally {
-    submitting.value = false
-  }
+    }),
+    successMessage: i18nText('circles.published'),
+    showLoading: (val: boolean) => (submitting.value = val),
+    onSuccess: (res) => {
+      if (res.success)
+        router.pushTab({ name: 'circles' })
+    },
+  })
 }
 </script>
 
@@ -137,18 +146,13 @@ async function submit() {
 
         <view class="publish__types">
           <view
+            v-for="option in circleTypes"
+            :key="option.code"
             class="publish__type"
-            :class="{ 'publish__type--active': type === 'plan' }"
-            @click="type = 'plan'"
+            :class="{ 'publish__type--active': type === option.code }"
+            @click="type = option.code"
           >
-            {{ i18nText('circles.publishPlan') }}
-          </view>
-          <view
-            class="publish__type"
-            :class="{ 'publish__type--active': type === 'photo' }"
-            @click="type = 'photo'"
-          >
-            {{ i18nText('circles.publishPhoto') }}
+            {{ circleTypeLabel(option.code) }}
           </view>
         </view>
 

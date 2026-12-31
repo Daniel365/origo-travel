@@ -41,7 +41,7 @@ onLoad((query) => {
 async function load() {
   failed.value = false
   try {
-    const data = await tripApi.detail(tripId)
+    const data = await tripApi.details(tripId)
     trip.value = data
     rows.value = data.days.flatMap((day, index): Row[] => [
       { kind: 'day', key: `day-${index}`, title: `${i18nText('trip.day', { n: index + 1 })} · ${day.city} · ${day.title}` },

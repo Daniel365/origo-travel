@@ -83,7 +83,7 @@ export default function DestinationsPage() {
         return;
       }
       try {
-        await api.destinations.remove({ id: row.id });
+        await api.destinations.delete({ id: row.id });
         toast.success(t("common.deleted"));
         if (rows.length === 1 && query.page > 1) {
           setQuery({ patch: { page: query.page - 1 } });

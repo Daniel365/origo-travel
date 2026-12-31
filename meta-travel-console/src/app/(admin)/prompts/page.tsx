@@ -25,7 +25,7 @@ export default function PromptsPage() {
       fetchList={() => api.prompts.list()}
       create={({ body }) => api.prompts.create({ body })}
       update={({ id, body }) => api.prompts.update({ id, body })}
-      remove={({ id }) => api.prompts.remove({ id })}
+      remove={({ id }) => api.prompts.delete({ id })}
     />
   );
 }

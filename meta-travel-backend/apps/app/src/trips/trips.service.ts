@@ -26,6 +26,17 @@ import { TripSummaryView, TripView, TripViews } from './trip.view';
 import { ChecklistDto, GenerateDto, HotelsDto, ItineraryDto, OptimizeDto } from './trips.dto';
 
 const MAX_CHECKLIST_KEYS = 500;
+const AI_GENERIC_DESTINATION_CODE = 'ai-generic';
+
+/** 未收录目的地时从 query 提取简短地名，交给 AI provider 自由规划 */
+function inferDestinationName(query: string): string {
+  const cleaned = query
+    .replace(/\d+\s*天/g, '')
+    .replace(/旅行|旅游|行程|之旅|攻略|游玩|自由行/g, '')
+    .replace(/[\s，,。.!！?？]+/g, ' ')
+    .trim();
+  return (cleaned || query.trim()).slice(0, 24);
+}
 
 interface OwnedTrip {
   userId: string;
@@ -207,7 +218,23 @@ export class TripsService {
     const destination =
       match && (await this.destinations.findOneBy({ code: match.code, enabled: true }));
     if (!destination) {
-      throw new CodedError({ code: ErrorCode.TRIP_DESTINATION_UNSUPPORTED });
+      // 未收录目的地一律走 AI 生成，不再因本地知识库未覆盖而拒绝
+      return {
+        code: AI_GENERIC_DESTINATION_CODE,
+        name: inferDestinationName(query),
+        keywords: [],
+        regionGroups: [],
+        geoRule: '',
+        rainyMonths: [],
+        budgetBase: { flightCny: 0, spareCny: 0 },
+        visa: [],
+        landing: [],
+        tips: [],
+        hotels: [],
+        packing: [],
+        countdown: [],
+        enabled: true,
+      } as Destination;
     }
     return destination;
   }

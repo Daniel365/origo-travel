@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { ContentAttraction, ContentPrompt, ContentRoute, DestinationBrief } from '@/api/types'
 import { contentApi, destinationApi } from '@/api'
+import { useSiteConfigStore } from '@/store/siteConfigStore'
 
 definePage({
   name: 'destination',
@@ -9,6 +10,15 @@ definePage({
 type Tab = 'routes' | 'prompts' | 'attractions'
 
 const router = useRouter()
+const siteConfig = useSiteConfigStore()
+function goBack() {
+  if (getCurrentPages().length > 1) {
+    uni.navigateBack()
+  }
+  else {
+    router.pushTab({ name: 'home' })
+  }
+}
 const tab = ref<Tab>('routes')
 const destinationCode = ref('')
 const destinations = ref<DestinationBrief[]>([])
@@ -30,9 +40,9 @@ async function load() {
   try {
     const params = { destinationCode: destinationCode.value || undefined }
     const [nextRoutes, nextPrompts, nextAttractions] = await Promise.all([
-      contentApi.routes(params.destinationCode),
-      contentApi.prompts(params),
-      contentApi.attractions(params),
+      contentApi.listRoutes(params.destinationCode),
+      contentApi.listPrompts(params),
+      contentApi.listAttractions(params),
     ])
     routes.value = nextRoutes
     prompts.value = nextPrompts
@@ -78,11 +88,13 @@ function usePrompt(prompt: ContentPrompt) {
   <view class="nc-page destination">
     <nc-hero
       size="page"
+      back
       :title="i18nText('content.routes')"
       :subtitle="`${i18nText('content.prompts')} · ${i18nText('content.attractions')}`"
       eyebrow="DESTINATION LIBRARY"
       ghost="Explore"
-      media="/static/nocturne/beach.jpg"
+      :media="siteConfig.cover('destinationHero')"
+      @back="goBack"
     />
 
     <view class="nc-wrap destination__body">

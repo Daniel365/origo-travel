@@ -41,6 +41,8 @@ class QueryParser:
         return cities
 
     def pick_group(self, *, parsed: Parsed, destination: DestinationKb) -> RegionGroup:
+        if not destination.region_groups:
+            return RegionGroup(code="all", cities=[])
         best = destination.region_groups[0]
         best_hits = -1
         for group in destination.region_groups:

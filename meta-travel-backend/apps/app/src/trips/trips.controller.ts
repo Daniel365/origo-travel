@@ -18,6 +18,22 @@ import { TripsService } from './trips.service';
 export class TripsController {
   constructor(private readonly trips: TripsService) {}
 
+  /** 规范五动作：list / details / delete；generate / optimize / update* 为具名领域动作。 */
+  @Get('list')
+  listCanonical(@CurrentUser() user: AuthPrincipal, @Query() query: PageQueryDto) {
+    return this.trips.list({ userId: user.id, page: query.page, pageSize: query.pageSize });
+  }
+
+  @Get('details/:id')
+  detailCanonical(@CurrentUser() user: AuthPrincipal, @Param('id', ParseUUIDPipe) id: string) {
+    return this.trips.detail({ userId: user.id, id });
+  }
+
+  @Delete('delete/:id')
+  removeCanonical(@CurrentUser() user: AuthPrincipal, @Param('id', ParseUUIDPipe) id: string) {
+    return this.trips.remove({ userId: user.id, id });
+  }
+
   @Post('generate')
   @HttpCode(200)
   generate(@CurrentUser() user: AuthPrincipal, @Body() dto: GenerateDto) {

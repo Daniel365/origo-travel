@@ -26,7 +26,7 @@ export class CirclePost extends BaseEntity {
   userId: string;
 
   @Column({ type: 'varchar', length: 16, default: CirclePostType.photo })
-  type: CirclePostType;
+  type: string;
 
   @Column({ type: 'varchar', length: 160, default: '' })
   title: string;

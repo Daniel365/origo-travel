@@ -8,6 +8,7 @@ interface RawEnvelope {
   code?: unknown;
   data?: unknown;
   statusCode?: unknown;
+  message?: unknown;
 }
 
 class EnvelopeReader {
@@ -32,7 +33,8 @@ class EnvelopeReader {
     if (typeof body.statusCode === "number") {
       statusCode = body.statusCode;
     }
-    return new ApiError({ code, statusCode, data: body.data });
+    const message = typeof body.message === 'string' && body.message ? body.message : undefined;
+    return new ApiError({ code, statusCode, data: body.data, message });
   }
 }
 

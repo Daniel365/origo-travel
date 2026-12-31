@@ -10,49 +10,41 @@
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "dev:list": "node scripts/dev.mjs --list",
-
     "dev:all": "node scripts/dev.mjs all",
     "dev:core": "node scripts/dev.mjs core",
     "dev:backend": "node scripts/dev.mjs backend",
     "dev:frontend": "node scripts/dev.mjs frontend",
     "dev:agent": "node scripts/dev.mjs agent",
-
     "dev:backend-console": "node scripts/dev.mjs backend:console",
     "dev:backend-app": "node scripts/dev.mjs backend:app",
     "dev:agent-api": "node scripts/dev.mjs agent:api",
     "dev:console": "node scripts/dev.mjs console",
     "dev:app": "node scripts/dev.mjs app",
-
     "stop": "node scripts/stop.mjs",
     "stop:list": "node scripts/stop.mjs --list",
     "stop:dry": "node scripts/stop.mjs --dry-run",
-
     "stop:all": "node scripts/stop.mjs all",
     "stop:core": "node scripts/stop.mjs core",
     "stop:backend": "node scripts/stop.mjs backend",
     "stop:frontend": "node scripts/stop.mjs frontend",
     "stop:agent": "node scripts/stop.mjs agent",
-
     "stop:backend-console": "node scripts/stop.mjs backend:console",
     "stop:backend-app": "node scripts/stop.mjs backend:app",
     "stop:agent-api": "node scripts/stop.mjs agent:api",
     "stop:console": "node scripts/stop.mjs console",
     "stop:app": "node scripts/stop.mjs app",
-
     "build": "node scripts/build.mjs",
     "build:all": "node scripts/build.mjs all",
     "build:backend": "node scripts/build.mjs backend",
     "build:console": "node scripts/build.mjs console",
     "build:app": "node scripts/build.mjs app",
-
     "install:all": "node scripts/install.mjs",
     "install:agent": "node scripts/install.mjs agent --agent-python",
-
     "check": "node scripts/check.mjs",
     "check:list": "node scripts/check.mjs --list",
     "check:fix": "node scripts/check.mjs --fix",
-
-    "status": "node scripts/status.mjs"
+    "status": "node scripts/status.mjs",
+    "gen:api": "node meta-travel-backend/scripts/gen-api-globals.mjs"
   },
   "keywords": [
     "metatravel",

@@ -23,7 +23,7 @@ async function load() {
   loading.value = true
   failed.value = false
   try {
-    detail.value = await circleApi.detail(postId)
+    detail.value = await circleApi.details(postId)
   }
   catch {
     failed.value = true
@@ -76,7 +76,7 @@ async function sendComment() {
     return
   sending.value = true
   try {
-    const result = await circleApi.comments(detail.value.id, content)
+    const result = await circleApi.createComment(detail.value.id, content)
     detail.value = result.detail
     commentText.value = ''
   }
@@ -93,7 +93,7 @@ async function removeComment(commentId: string) {
   if (!confirmed.confirm)
     return
   try {
-    detail.value = await circleApi.removeComment(commentId)
+    detail.value = await circleApi.deleteComment(commentId)
   }
   catch {
     uni.showToast({ title: i18nText('circles.loadFailed'), icon: 'none' })
@@ -107,7 +107,7 @@ async function removePost() {
   if (!confirmed.confirm)
     return
   try {
-    await circleApi.remove(detail.value.id)
+    await circleApi.deletePost(detail.value.id)
     router.back()
   }
   catch {

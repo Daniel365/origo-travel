@@ -55,6 +55,8 @@ class PlanValidator:
         return result
 
     def filter_region(self, *, days: List[DraftDay], group: RegionGroup) -> List[DraftDay]:
+        if not group.cities:
+            return days
         kept: List[DraftDay] = []
         for position, day in enumerate(days):
             if day.city in group.cities:

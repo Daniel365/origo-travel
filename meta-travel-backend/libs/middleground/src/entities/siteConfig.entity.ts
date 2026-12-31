@@ -1,8 +1,16 @@
 import { Column, Entity, JoinColumn, ManyToOne, OneToMany, Unique } from 'typeorm';
+import {
+  DEFAULT_CIRCLE_TYPES,
+  DEFAULT_PREFERENCE_OPTIONS,
+  SITE_CONFIG_LANGUAGES,
+  type CircleTypeOption,
+  type PreferenceOption,
+  type SiteConfigLanguage,
+} from '@travel/core';
 import { BaseEntity } from './baseEntity';
 
-export const SITE_CONFIG_LANGUAGES = ['zh-Hans', 'zh-Hant', 'en'] as const;
-export type SiteConfigLanguage = (typeof SITE_CONFIG_LANGUAGES)[number];
+export { SITE_CONFIG_LANGUAGES, DEFAULT_PREFERENCE_OPTIONS, DEFAULT_CIRCLE_TYPES };
+export type { PreferenceOption, CircleTypeOption, SiteConfigLanguage };
 
 /** 站点统一配置：单例（code = main），多语言标题/标语存翻译表。 */
 @Entity('site_config')
@@ -62,7 +70,11 @@ export const DEFAULT_SITE_CONFIG = {
   logoUrl: null as string | null,
   iconUrl: null as string | null,
   showPlatforms: ['app', 'console'] as string[],
-  extra: {} as Record<string, unknown>,
+  extra: {
+    preferenceOptions: DEFAULT_PREFERENCE_OPTIONS,
+    circleTypes: DEFAULT_CIRCLE_TYPES,
+    covers: {},
+  } as Record<string, unknown>,
   translations: {
     'zh-Hans': { title: '沅弈游', slogan: 'The art of wandering', footerCopyright: '' },
     'zh-Hant': { title: '沅弈遊', slogan: 'The art of wandering', footerCopyright: '' },

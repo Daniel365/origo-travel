@@ -68,7 +68,9 @@
     },
     {
       "path": "pages/circles/index",
-      "type": "page"
+      "type": "page",
+      "name": "circles",
+      "layout": "tabbar"
     }
   ],
   "subPackages": [

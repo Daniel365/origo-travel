@@ -203,7 +203,12 @@ export class ItineraryEngine extends BaseItineraryEngine {
     hotels: HotelGroup[];
     hotelPick: HotelPick;
   }): OptimizeResult {
-    const nextPrefs: Prefs = { group: prefs.group, pace: prefs.pace, level: prefs.level };
+    const nextPrefs: Prefs = {
+      group: prefs.group,
+      pace: prefs.pace,
+      level: prefs.level,
+      interests: prefs.interests,
+    };
     switch (action) {
       case OptimizeAction.slowDown:
         nextPrefs.pace = Pace.slow;

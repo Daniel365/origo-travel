@@ -20,7 +20,7 @@ export default function EditDestinationPage() {
   useEffect(() => {
     let active = true;
     api.destinations
-      .detail({ id: params.id })
+      .details({ id: params.id })
       .then((destination) => {
         if (active) {
           setPhase({ kind: "ready", destination });

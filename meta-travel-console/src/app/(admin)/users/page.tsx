@@ -36,7 +36,7 @@ const inlineFields: readonly InlineFieldDef[] = [
       if (!plan) {
         return null;
       }
-      return api.users.setPlan({ id: user.id, plan });
+      return api.users.updatePlan({ id: user.id, plan });
     },
   },
   {
@@ -49,7 +49,7 @@ const inlineFields: readonly InlineFieldDef[] = [
       if (!status) {
         return null;
       }
-      return api.users.setStatus({ id: user.id, status });
+      return api.users.updateStatus({ id: user.id, status });
     },
   },
 ];
@@ -65,9 +65,9 @@ export default function UsersPage() {
 
   useEffect(() => {
     let active = true;
-    api.membership
-      .plans()
-      .then((plans) => {
+    api.membershipPlans
+      .list()
+      .then((plans: import("@/api/globals").MembershipPlanView[]) => {
         if (active) {
           const fallback = plans.find((plan) => plan.enabled && plan.isDefault)?.code ?? "free";
           setDefaultSpecCode(fallback);
@@ -160,7 +160,7 @@ export default function UsersPage() {
             }
             setBusyId(row.id);
             try {
-              const next = await api.users.setPlan({ id: row.id, planCode: value });
+              const next = await api.users.updatePlan({ id: row.id, planCode: value });
               replaceRow({ match: (item) => item.id === row.id, next });
               toast.success(t("common.updated"));
             } catch (error) {

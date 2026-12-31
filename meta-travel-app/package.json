@@ -56,7 +56,8 @@
     "release-major": "standard-version --release-as major",
     "release-minor": "standard-version --release-as minor",
     "release-patch": "standard-version --release-as patch",
-    "lint:wot": "wot lint . && wot doctor ."
+    "lint:wot": "wot lint . && wot doctor .",
+    "gen:api": "node ../meta-travel-backend/scripts/gen-api-globals.mjs"
   },
   "dependencies": {
     "@alova/adapter-uniapp": "^2.0.16",

@@ -140,7 +140,7 @@ export default function SystemUsersPage() {
     }
     setBusyId(row.id);
     try {
-      await api.systemUsers.remove({ id: row.id });
+      await api.systemUsers.delete({ id: row.id });
       removeRow({ match: (item) => item.id === row.id });
       toast.success(t("systemUsers.deleted"));
     } catch (error) {

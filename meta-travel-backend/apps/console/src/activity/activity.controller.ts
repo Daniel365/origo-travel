@@ -1,6 +1,6 @@
-import { Controller, Get, Query } from '@nestjs/common';
+import { Controller, Get, Param, ParseUUIDPipe, Query } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { businessDate, businessDayStart, GenerationStatus } from '@travel/core';
+import { businessDate, businessDayStart, CodedError, ErrorCode, GenerationStatus } from '@travel/core';
 import { AiGenerationLog, AppUser, Destination, PageQueryDto, Trip } from '@travel/middleground';
 import { FindOptionsWhere, ILike, In, MoreThanOrEqual, Repository } from 'typeorm';
 
@@ -25,6 +25,76 @@ export class ActivityController {
       this.destinations.count(),
     ]);
     return { users, trips, generationsToday, failedToday, destinations };
+  }
+
+  @Get('trips/list')
+  listTripsCanonical(@Query() query: PageQueryDto) {
+    return this.listTrips(query);
+  }
+
+  /** 规范五动作：完整行程报告（含日程、酒店、清单、预算、知识库与 AI 生成日志）。 */
+  @Get('trips/details/:id')
+  async tripDetails(@Param('id', ParseUUIDPipe) id: string) {
+    const trip = await this.trips.findOne({ where: { id } });
+    if (!trip) {
+      throw new CodedError({ code: ErrorCode.COMMON_NOT_FOUND });
+    }
+    const [user, destination, logs] = await Promise.all([
+      this.users.findOne({ where: { id: trip.userId }, select: { id: true, email: true, nickname: true } }),
+      this.destinations.findOne({ where: { code: trip.destinationCode } }),
+      this.logs.find({
+        where: { tripId: trip.id },
+        order: { createdAt: 'DESC' },
+      }),
+    ]);
+    return {
+      id: trip.id,
+      title: trip.title,
+      query: trip.query,
+      startDate: trip.startDate,
+      destinationCode: trip.destinationCode,
+      destinationName: destination?.name || trip.destinationCode,
+      wedding: trip.wedding,
+      prefs: trip.prefs,
+      parsed: trip.parsed,
+      days: trip.days,
+      hotelPick: trip.hotelPick,
+      checklist: trip.checklist,
+      risks: trip.risks,
+      budget: trip.budget,
+      status: trip.status,
+      createdAt: trip.createdAt.toISOString(),
+      updatedAt: trip.updatedAt.toISOString(),
+      user: user
+        ? { id: user.id, email: user.email, nickname: user.nickname }
+        : { id: trip.userId, email: '', nickname: 'Traveler' },
+      generationLogs: logs.map((log) => ({
+        id: log.id,
+        query: log.query,
+        provider: log.provider,
+        model: log.model,
+        status: log.status,
+        durationMs: log.durationMs,
+        errorCode: log.errorCode,
+        createdAt: log.createdAt.toISOString(),
+      })),
+      kb: destination
+        ? {
+            geoRule: destination.geoRule,
+            visa: destination.visa,
+            landing: destination.landing,
+            tips: destination.tips,
+            hotels: destination.hotels,
+            packing: destination.packing,
+            countdown: destination.countdown,
+          }
+        : null,
+    };
+  }
+
+  @Get('generationLogs/list')
+  listLogsCanonical(@Query() query: PageQueryDto) {
+    return this.listLogs(query);
   }
 
   @Get('trips')

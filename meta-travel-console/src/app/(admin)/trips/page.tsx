@@ -1,12 +1,13 @@
 "use client";
 
 import { useCallback, useMemo } from "react";
+import Link from "next/link";
 import { api } from "@/api/client";
 import { DataTable } from "@/components/table/dataTable";
 import { Pagination } from "@/components/table/pagination";
 import { SearchBar } from "@/components/table/searchBar";
 import { PageHeader } from "@/components/pageHeader";
-import { BoolColumn, DateTimeColumn, MonoColumn, NumberColumn, TextColumn, type Column } from "@/components/table/columns";
+import { BoolColumn, CustomColumn, DateTimeColumn, MonoColumn, NumberColumn, TextColumn, type Column } from "@/components/table/columns";
 import { usePagedList } from "@/hooks/usePagedList";
 import { t } from "@/i18n";
 import type { ListQuery } from "@/types/common";
@@ -35,6 +36,18 @@ export default function TripsPage() {
         get: (row) => row.totalCny,
       }),
       new DateTimeColumn<ConsoleTrip>({ key: "createdAt", labelKey: "trips.columns.createdAt", get: (row) => row.createdAt }),
+      new CustomColumn<ConsoleTrip>({
+        key: "action",
+        labelKey: "trips.columns.action",
+        render: ({ row }) => (
+          <Link
+            href={`/trips/details/${row.id}`}
+            className="whitespace-nowrap text-sm font-medium text-primary hover:underline"
+          >
+            {t("trips.columns.report")}
+          </Link>
+        ),
+      }),
     ],
     [],
   );

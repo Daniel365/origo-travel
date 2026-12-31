@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { authApi } from '@/api'
+import { useSiteConfigStore } from '@/store/siteConfigStore'
 
 definePage({
   name: 'login',
 })
 
 const user = useUserStore()
+const siteConfig = useSiteConfigStore()
 const toast = useGlobalToast()
 
 const mode = ref<'login' | 'register'>('login')
@@ -72,7 +74,7 @@ async function submit() {
 <template>
   <view class="login">
     <view class="login__stage">
-      <image class="login__photo" src="/static/nocturne/street.jpg" mode="aspectFill" />
+      <image class="login__photo" :src="siteConfig.cover('loginHero')" mode="aspectFill" />
       <view class="login__scrim" />
       <view class="login__glow login__glow--warm" />
       <view class="login__glow login__glow--cool" />

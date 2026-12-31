@@ -184,11 +184,17 @@ export class AuthService {
     const user = await this.userOrFail({ userId });
     await this.users.update(
       { id: userId },
-      { prefGroup: dto.group, prefPace: dto.pace, prefLevel: dto.level },
+      {
+        prefGroup: dto.group,
+        prefPace: dto.pace,
+        prefLevel: dto.level,
+        prefInterests: dto.interests ?? [],
+      },
     );
     user.prefGroup = dto.group;
     user.prefPace = dto.pace;
     user.prefLevel = dto.level;
+    user.prefInterests = dto.interests ?? [];
     return this.toProfile({ user });
   }
 
@@ -304,7 +310,12 @@ export class AuthService {
 
   private prefsOf({ user }: { user: AppUser }): Prefs | null {
     if (user.prefGroup && user.prefPace && user.prefLevel) {
-      return { group: user.prefGroup, pace: user.prefPace, level: user.prefLevel };
+      return {
+        group: user.prefGroup,
+        pace: user.prefPace,
+        level: user.prefLevel,
+        interests: user.prefInterests ?? [],
+      };
     }
     return null;
   }

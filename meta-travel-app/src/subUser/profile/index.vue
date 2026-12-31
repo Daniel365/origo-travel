@@ -375,7 +375,7 @@ function logout() {
       :title="i18nText('profile.heroTitle')"
       :subtitle="i18nText('profile.heroSubtitle')"
       ghost="Profile"
-      media="/static/nocturne/street.jpg"
+      :media="siteConfig.cover('profileHero')"
       :back="true"
       @back="goBack"
     />

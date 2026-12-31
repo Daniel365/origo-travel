@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { CirclePost } from '@/api/types'
 import { assetUrl } from '@/api/core/instance'
+import { localeManager } from '@/locales'
+import { useSiteConfigStore } from '@/store/siteConfigStore'
 import { useUserStore } from '@/store/userStore'
 
 const props = defineProps<{
@@ -17,7 +19,11 @@ const emit = defineEmits<{
   trip: [tripId: string]
 }>()
 const userStore = useUserStore()
-const typeLabel = computed(() => i18nText(props.post.type === 'plan' ? 'circles.publishPlan' : 'circles.publishPhoto'))
+const siteConfig = useSiteConfigStore()
+const typeLabel = computed(() => {
+  const option = siteConfig.circleTypes.find(item => item.code === props.post.type)
+  return option?.label[localeManager.current] || props.post.type
+})
 // 图片统一走 assetUrl 补全绝对地址
 </script>
 

@@ -17,6 +17,49 @@ import { MembershipService } from './membership.service';
 export class MembershipController {
   constructor(private readonly membership: MembershipService) {}
 
+  /** 规范五动作：plans / benefits 各自 list / create / update / delete；全量目录保存为 savePlans 领域动作。 */
+  @Get('plans/list')
+  listPlansCanonical() {
+    return this.membership.listPlans();
+  }
+
+  @Post('plans/create')
+  @HttpCode(200)
+  createPlanCanonical(@Body() dto: CreatePlanDto) {
+    return this.membership.createPlan({ dto });
+  }
+
+  @Put('plans/update/:code')
+  savePlanCanonical(@Param('code') code: string, @Body() dto: SavePlanDto) {
+    return this.membership.savePlan({ code, dto });
+  }
+
+  @Delete('plans/delete/:code')
+  removePlanCanonical(@Param('code') code: string) {
+    return this.membership.removePlan({ code });
+  }
+
+  @Get('benefits/list')
+  listBenefitsCanonical() {
+    return this.membership.listBenefits();
+  }
+
+  @Post('benefits/create')
+  @HttpCode(200)
+  createBenefitCanonical(@Body() dto: CreateBenefitDto) {
+    return this.membership.createBenefit({ dto });
+  }
+
+  @Patch('benefits/update/:id')
+  updateBenefitCanonical(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateBenefitDto) {
+    return this.membership.updateBenefit({ id, dto });
+  }
+
+  @Delete('benefits/delete/:id')
+  removeBenefitCanonical(@Param('id', ParseUUIDPipe) id: string) {
+    return this.membership.removeBenefit({ id });
+  }
+
   @Get('plans')
   listPlans() {
     return this.membership.listPlans();

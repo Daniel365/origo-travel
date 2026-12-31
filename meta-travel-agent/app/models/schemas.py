@@ -75,18 +75,19 @@ class Prefs(CamelModel):
     group: Group
     pace: Pace
     level: Level
+    interests: List[str] = Field(default_factory=list)
 
 
 class RegionGroup(CamelModel):
     code: str = Field(min_length=1)
-    cities: List[str] = Field(min_length=1)
+    cities: List[str] = Field(default_factory=list)
 
 
 class DestinationKb(CamelModel):
     code: str = Field(min_length=1)
     name: str = Field(min_length=1)
     keywords: List[str] = Field(default_factory=list)
-    region_groups: List[RegionGroup] = Field(min_length=1)
+    region_groups: List[RegionGroup] = Field(default_factory=list)
     geo_rule: str = ""
     rainy_months: List[Annotated[int, Field(ge=1, le=12)]] = Field(default_factory=list)
 

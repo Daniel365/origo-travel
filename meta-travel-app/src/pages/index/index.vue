@@ -1,27 +1,22 @@
 <script setup lang="ts">
-import type { ContentRoute, DestinationBrief, Group, Level, Pace, Prefs, TripSummary } from '@/api/types'
-import { contentApi, destinationApi, tripApi } from '@/api'
-import { LanguageEnum } from '@/locales/languageEnum'
+import type { ContentPrompt, ContentRoute, Group, Level, Pace, PreferenceOption, Prefs, TripSummary } from '@/api/types'
+import { contentApi, tripApi } from '@/api'
+import { localeManager } from '@/locales'
+import { useSiteConfigStore } from '@/store/siteConfigStore'
 
 definePage({
   name: 'home',
   layout: 'tabbar',
 })
 
-// 示例保持中文：解析器按中文关键词识别天数、场景和城市
-const EXAMPLES = ['7天马来西亚旅行结婚', '5天马来西亚情侣轻松游', '7天吉隆坡+仙本那']
-const INSPIRATIONS = [
-  { query: EXAMPLES[0], image: '/static/nocturne/beach.jpg', titleKey: 'home.inspTitle1', metaKey: 'home.inspMeta1', pillKey: 'home.inspPill1', badge: '7' },
-  { query: EXAMPLES[2], image: '/static/nocturne/street.jpg', titleKey: 'home.inspTitle2', metaKey: 'home.inspMeta2', pillKey: 'home.inspPill2', badge: '7' },
-  { query: EXAMPLES[1], image: '/static/nocturne/cenang.jpg', titleKey: 'home.inspTitle3', metaKey: 'home.inspMeta3', pillKey: 'home.inspPill3', badge: '5' },
-]
 const GROUPS: Group[] = ['solo', 'couple', 'family']
 const PACES: Pace[] = ['slow', 'normal', 'dense']
 const LEVELS: Level[] = ['low', 'mid', 'high']
-const DEFAULT_PREFS: Prefs = { group: 'couple', pace: 'normal', level: 'mid' }
+const DEFAULT_PREFS: Prefs = { group: 'couple', pace: 'normal', level: 'mid', interests: [] }
 
 const router = useRouter()
 const user = useUserStore()
+const siteConfig = useSiteConfigStore()
 const loading = useGlobalLoading()
 const toast = useGlobalToast()
 
@@ -31,35 +26,40 @@ const startDate = ref(addDays(new Date(today), 30).getTime())
 const showDate = ref(false)
 const showQuestions = ref(false)
 const focusComposer = ref(false)
-const prefs = reactive<Prefs>({ ...DEFAULT_PREFS })
-const destinations = ref<DestinationBrief[]>([])
+const prefs = reactive<Prefs>({ ...DEFAULT_PREFS, interests: [] })
 const routes = ref<ContentRoute[]>([])
+const prompts = ref<ContentPrompt[]>([])
 const generating = ref(false)
 const recent = ref<TripSummary | null>(null)
 
-const supported = computed(() => destinations.value.map(item => item.name).join('、'))
 const startLabel = computed(() => {
   const date = new Date(startDate.value)
   return `${monthDay(date)} ${weekdayName(date)}`
 })
+
+const interestOptions = computed(() => siteConfig.preferenceOptions)
+
+function interestLabel({ option }: { option: PreferenceOption }): string {
+  const lang = localeManager.current
+  return option.label[lang] || option.label['zh-Hans'] || option.code
+}
+
+function toggleInterest(code: string) {
+  const current = prefs.interests ?? []
+  prefs.interests = current.includes(code)
+    ? current.filter(item => item !== code)
+    : [...current, code]
+}
 const travelersLabel = computed(() => {
   if (prefs.group === 'solo') {
     return i18nText('home.travelersSolo')
   }
   return prefs.group === 'family' ? i18nText('home.travelersFamily') : i18nText('home.travelersCouple')
 })
-const activePill = computed(() => {
-  const match = INSPIRATIONS.find(item => item.query === query.value)
-  return match?.pillKey || ''
-})
+const activePrompt = computed(() => prompts.value.find(item => item.content === query.value)?.code || '')
 
 onShow(async () => {
   syncPrefs()
-  const draft = uni.getStorageSync('tc:home-draft')
-  if (draft) {
-    query.value = String(draft)
-    uni.removeStorageSync('tc:home-draft')
-  }
   if (user.isLoggedIn) {
     user.refresh().then(() => {
       if (!showQuestions.value) {
@@ -75,20 +75,20 @@ onShow(async () => {
   else {
     recent.value = null
   }
-  if (destinations.value.length) {
-    return
+  if (!routes.value.length) {
+    contentApi.listRoutes().then((data) => {
+      routes.value = data
+    }).catch(() => {
+      // 推荐路线只用于灵感，失败不影响首页
+    })
   }
-  try {
-    destinations.value = await destinationApi.list()
+  if (!prompts.value.length) {
+    contentApi.listPrompts().then((data) => {
+      prompts.value = data
+    }).catch(() => {
+      // 灵感提示词只用于灵感，失败不影响首页
+    })
   }
-  catch {
-    // 列表只用于提示，失败不影响生成
-  }
-  contentApi.routes().then((data) => {
-    routes.value = data
-  }).catch(() => {
-    // 推荐路线只用于灵感，失败不影响首页
-  })
 })
 
 function syncPrefs() {
@@ -178,9 +178,28 @@ function goDestination() {
 }
 
 function useRoute(route: ContentRoute) {
+  const prompt = route.promptCode
+    ? prompts.value.find(item => item.code === route.promptCode)
+    : undefined
+  if (prompt) {
+    fillExample(prompt.content)
+    return
+  }
   const days = route.days ? `${route.days}天` : ''
   const place = route.cities?.length ? route.cities.join('+') : route.title
   fillExample(`${days}${place}`)
+}
+
+function useDefaultInspiration() {
+  const first = routes.value[0]
+  if (first) {
+    useRoute(first)
+    return
+  }
+  const prompt = prompts.value[0]
+  if (prompt) {
+    fillExample(prompt.content)
+  }
 }
 </script>
 
@@ -190,12 +209,12 @@ function useRoute(route: ContentRoute) {
       size="home"
       :title="i18nText('home.heroTitle')"
       :subtitle="i18nText('home.heroSubtitle')"
-      media="/static/nocturne/beach.jpg"
+      :media="siteConfig.cover('homeHero')"
       right-icon="user"
       @right="goMine"
     >
-      <view class="home__memory" @click="fillExample(EXAMPLES[0])">
-        <image class="home__memory-img" src="/static/nocturne/batu.jpg" mode="aspectFill" />
+      <view class="home__memory" @click="useDefaultInspiration">
+        <image class="home__memory-img" :src="siteConfig.cover('homeGuide')" mode="aspectFill" />
         <view class="home__memory-shade" />
         <view class="home__memory-text">
           <text class="home__memory-label">
@@ -264,12 +283,9 @@ function useRoute(route: ContentRoute) {
           </text>
           <wd-icon name="arrow-right" size="16px" />
         </view>
-        <view v-else class="home__recent-link" @click="focusInput">
-          <text class="home__recent-link-label">
-            {{ i18nText('home.noTrip') }}
-          </text>
+        <view v-else class="home__recent-link home__recent-link--empty" @click="focusInput">
           <text class="home__recent-link-title">
-            {{ i18nText('home.noTripHint') }}
+            {{ i18nText('home.noTrip') }} · {{ i18nText('home.noTripHint') }}
           </text>
           <wd-icon name="arrow-right" size="16px" />
         </view>
@@ -284,86 +300,62 @@ function useRoute(route: ContentRoute) {
             <text>{{ i18nText('content.open') }}</text>
           </view>
         </view>
-        <scroll-view scroll-x class="home__pills" :show-scrollbar="false" enable-flex>
-          <view class="home__pills-track">
+        <scroll-view scroll-x class="home__insp-scroll" :show-scrollbar="false" enable-flex>
+          <view class="home__insp-track">
             <view
               v-for="route in routes"
               :key="route.code"
-              class="home__pill"
+              class="home__insp-card"
               @click="useRoute(route)"
             >
-              <text>{{ route.title }} · {{ i18nText('content.days', { n: route.days }) }}</text>
+              <image
+                v-if="route.coverUrl"
+                class="home__insp-img"
+                :src="route.coverUrl"
+                mode="aspectFill"
+              />
+              <view class="home__insp-shade" />
+              <text class="home__insp-badge">
+                {{ i18nText('common.dayCount', { n: route.days }) }}
+              </text>
+              <view class="home__insp-bottom">
+                <view class="home__insp-texts">
+                  <text class="home__insp-title">
+                    {{ route.title }}
+                  </text>
+                  <text class="home__insp-meta">
+                    {{ route.subtitle }}
+                  </text>
+                </view>
+                <view class="home__insp-arrow">
+                  <wd-icon name="arrow-right" size="17px" />
+                </view>
+              </view>
             </view>
           </view>
         </scroll-view>
       </view>
 
-      <view class="nc-section">
+      <view v-if="prompts.length" class="nc-section">
         <view class="nc-section__head">
           <text class="nc-section__title">
-            {{ i18nText('home.inspirations') }}
+            {{ i18nText('content.prompts') }}
           </text>
-          <view class="nc-link" @click="fillExample(EXAMPLES[0])">
-            <text>{{ i18nText('home.allInspirations') }}</text>
-          </view>
         </view>
         <scroll-view scroll-x class="home__pills" :show-scrollbar="false" enable-flex>
           <view class="home__pills-track">
             <view
-              v-for="item in INSPIRATIONS"
-              :key="item.pillKey"
+              v-for="prompt in prompts"
+              :key="prompt.code"
               class="home__pill"
-              :class="{ 'home__pill--active': activePill === item.pillKey }"
-              @click="fillExample(item.query)"
+              :class="{ 'home__pill--active': activePrompt === prompt.code }"
+              @click="fillExample(prompt.content)"
             >
-              <text>{{ i18nText(item.pillKey) }}</text>
+              <text>{{ prompt.tag || prompt.title }}</text>
             </view>
           </view>
         </scroll-view>
-        <view class="home__more-link" @click="goDestination">
-          <text>{{ i18nText('content.prompts') }} · {{ i18nText('content.attractions') }}</text>
-          <wd-icon name="arrow-right" size="14px" />
-        </view>
       </view>
-    </view>
-
-    <scroll-view scroll-x class="home__insp-scroll" :show-scrollbar="false" enable-flex>
-      <view class="home__insp-track">
-        <view
-          v-for="item in INSPIRATIONS"
-          :key="item.titleKey"
-          class="home__insp-card"
-          @click="fillExample(item.query)"
-        >
-          <image class="home__insp-img" :src="item.image" mode="aspectFill" />
-          <view class="home__insp-shade" />
-          <text class="home__insp-badge">
-            {{ i18nText('common.dayCount', { n: item.badge }) }}
-          </text>
-          <view class="home__insp-bottom">
-            <view class="home__insp-texts">
-              <text class="home__insp-title">
-                {{ i18nText(item.titleKey) }}
-              </text>
-              <text class="home__insp-meta">
-                {{ i18nText(item.metaKey) }}
-              </text>
-            </view>
-            <view class="home__insp-arrow">
-              <wd-icon name="arrow-right" size="17px" />
-            </view>
-          </view>
-        </view>
-      </view>
-    </scroll-view>
-
-    <view class="nc-wrap home__notes">
-      <text v-if="supported">
-        {{ i18nText('home.supported', { names: supported }) }}
-      </text>
-      <text v-if="getLocale() !== LanguageEnum.ZH_HANS">
-        {{ i18nText('home.contentNote') }}
-      </text>
     </view>
 
     <nc-sheet
@@ -418,6 +410,22 @@ function useRoute(route: ContentRoute) {
               @click="prefs.level = value"
             >
               {{ i18nText(`level.${value}`) }}
+            </view>
+          </view>
+        </view>
+        <view v-if="interestOptions.length" class="prefs__row">
+          <text class="prefs__label">
+            {{ i18nText('questions.interests') }}
+          </text>
+          <view class="prefs__chips">
+            <view
+              v-for="option in interestOptions"
+              :key="option.code"
+              class="prefs__chip"
+              :class="{ 'prefs__chip--active': prefs.interests?.includes(option.code) }"
+              @click="toggleInterest(option.code)"
+            >
+              {{ interestLabel({ option }) }}
             </view>
           </view>
         </view>
@@ -579,6 +587,7 @@ function useRoute(route: ContentRoute) {
 
   &__recent-link-title {
     flex: 1;
+    min-width: 0;
     overflow: hidden;
     font-family: var(--nc-font-serif);
     font-size: 15px;
@@ -587,13 +596,20 @@ function useRoute(route: ContentRoute) {
     white-space: nowrap;
   }
 
-  &__more-link {
-    display: inline-flex;
-    gap: 4px;
-    align-items: center;
-    margin-top: 2px;
-    font-size: 11.5px;
+  &__recent-link--empty {
+    min-height: 44px;
+    padding: 8px 2px;
     color: var(--nc-fog);
+    background: transparent;
+    border: none;
+    box-shadow: none;
+  }
+
+  &__recent-link--empty .home__recent-link-title {
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 400;
+    line-height: 1.5;
   }
 
   &__pills { width: 100%; margin-bottom: 14px; }

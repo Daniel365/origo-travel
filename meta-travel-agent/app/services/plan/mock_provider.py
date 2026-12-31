@@ -1,7 +1,7 @@
 """
 Mock provider：不调模型，返回 demo/data.js 移植来的马来西亚样例行程
 
-- 只支持 destination.code == "malaysia"，其余 422 PLAN_UNSUPPORTED_DESTINATION
+- 马来西亚走 demo/data.js 移植样例；其余目的地按天数/兴趣生成确定性通用草稿（无 API key 时也能规划）
 - 仪式日：wedding 时用仪式行程并标 ceremony，否则换成 normal 行程（demo buildDays）
 - pace=slow：每天 >=4 项且 >=2 个景点时去掉最后一个景点（demo slowDown）
 - 天数裁剪（前 N-1 天 + 最后一天）、时间重算、id 分配统一由 PlanValidator 处理
@@ -49,12 +49,57 @@ class MockProvider(BaseLlmProvider):
     async def draft(self, *, context: PlanContext) -> PlanDraft:
         destination = context.request.destination
         if destination.code != self.destination_code:
-            raise AppError(code=ErrorCode.PLAN_UNSUPPORTED_DESTINATION, status_code=422)
+            return self._generic_draft(context)
         hits = [day for day in MALAYSIA_PLAN if day["city"] in context.group.cities]
         if not hits:
-            raise AppError(code=ErrorCode.PLAN_UNSUPPORTED_DESTINATION, status_code=422)
+            return self._generic_draft(context)
 
         days = [self.build_day(raw=raw, context=context) for raw in MALAYSIA_PLAN]
+        title = f"{destination.name} {context.parsed.days} 天"
+        if context.parsed.wedding:
+            title = f"{title} · 旅行结婚"
+        return PlanDraft(title=title, days=days)
+
+    def _generic_draft(self, context: PlanContext) -> PlanDraft:
+        """未收录知识库的目的地：按天数与出行兴趣生成确定性通用行程骨架。"""
+        destination = context.request.destination
+        city = context.group.cities[0] if context.group.cities else destination.name
+        interests = [code for code in context.request.prefs.interests if code]
+        interest_label = "、".join(interests[:3]) if interests else "当地特色"
+        days: List[DraftDay] = []
+        for index in range(1, context.parsed.days + 1):
+            items = [
+                DraftItem(
+                    type=ItemType.SIGHT,
+                    title=f"{city}城市地标与{interest_label}漫步" if index > 1 else f"抵达{city} · 市区初探",
+                    duration_min=120,
+                    transit=Transit(mode=TransitMode.WALK, minutes=10),
+                    cost_cny=60,
+                    note="通用行程骨架，可在行程页按实时信息微调",
+                ),
+                DraftItem(
+                    type=ItemType.FOOD,
+                    title=f"{city}当地风味午餐",
+                    duration_min=60,
+                    transit=Transit(mode=TransitMode.WALK, minutes=10),
+                    cost_cny=80,
+                ),
+                DraftItem(
+                    type=ItemType.SIGHT,
+                    title=f"{interest_label}深度体验" if index > 1 else f"{city}傍晚观景",
+                    duration_min=120,
+                    transit=Transit(mode=TransitMode.GRAB, minutes=20),
+                    cost_cny=100,
+                ),
+            ]
+            days.append(
+                DraftDay(
+                    city=city,
+                    title=f"第 {index} 天 · {city}",
+                    day_start="09:00",
+                    items=items,
+                )
+            )
         title = f"{destination.name} {context.parsed.days} 天"
         if context.parsed.wedding:
             title = f"{title} · 旅行结婚"

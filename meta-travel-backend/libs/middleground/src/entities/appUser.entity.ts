@@ -32,6 +32,9 @@ export class AppUser extends BaseEntity {
   @Column({ name: 'pref_level', type: 'varchar', length: 16, nullable: true })
   prefLevel: Level | null;
 
+  @Column({ name: 'pref_interests', type: 'jsonb', default: () => "'[]'" })
+  prefInterests: string[];
+
   @Column({ name: 'wechat_open_id', type: 'varchar', length: 64, nullable: true, unique: true })
   wechatOpenId: string | null;
 

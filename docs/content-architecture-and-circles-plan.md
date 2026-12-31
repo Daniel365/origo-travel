@@ -1,4 +1,4 @@
-# 沅弈游 MetaTravel：内容架构、行程收口与圈子规划（v2）
+# 沅弈游 MetaTravel：内容架构、行程收口与圈子规划（v3）
 
 > 覆盖需求 1–5 与后续两项补充要求（接口命名 skill、圈子底部导航全平台开放）。
 > 日期：2026-12-31 · 适用四仓：`meta-travel-backend` / `meta-travel-app` / `meta-travel-console`（`meta-travel-agent` 无需改动）。
@@ -226,3 +226,74 @@ TabBar 从 3 项扩展为 4 项：`首页 / 行程 / 圈子 / 我的`（`src/pag
 3. 最终 `src/pages.json` 中 `pages/circles/index`、`subTrip/destination/index`、`subCircle` 与 tabBar circles 项均为 `H5 || MP-WEIXIN`，两端构建全绿。
 
 **后续规则**：新增页面后，至少跑一次 H5 与微信小程序双端构建，确认 `pages.json` 没有残留单平台 `// #ifdef H5` 守卫；`pages.json` 不手工维护页面内容，只允许按上述方式消除平台注释后由生成器重建。
+
+---
+
+## 8. 第二轮实景复核与收口（2026-12-31）
+
+### 8.1 登录 500
+
+**根因不是业务代码**：Docker Desktop daemon 未运行，`tc-postgres`(54320) / `tc-redis`(63790) 容器停着，`AuthService` 查询用户或 `QuotaService`/`AttemptLimiter` 访问 Redis 时抛未捕获异常，被全局异常过滤器包装成 `COMMON_INTERNAL_ERROR`。
+
+**处置**：启动 Docker Desktop → `docker compose -f meta-travel-backend/docker-compose.local.yml up -d`。复测：错误密码返回 401 `AUTH_INVALID_CREDENTIALS`，注册+登录返回 200。**不做假修复**（不加吞异常兜底把 500 变 401）。
+
+**顺带修复的真 bug**：`CirclePageQueryDto.page` / `pageSize` 缺 `@Type(() => Number)`，query string 到 class-validator 仍是字符串，`@IsInt()` 拒掉 `page=1`，导致圈子页一直显示「内容暂时没加载出来」。补 `@Type(() => Number)` 后 `GET /api/v1/circle/posts?page=1&pageSize=12` 正常。
+
+### 8.2 Wot UI 与自研组件的边界（不强迁、分层收口）
+
+用户端是 Nocturne 24 屏定制视觉，不是 Wot 默认皮肤。全量替换会大面积破坏样式，因此按职责分三类而非一刀切：
+
+| 分类 | 组件 | 策略 |
+|---|---|---|
+| **A. 功能原语（用 Wot + 变量覆写）** | `wd-button`（已由 `NcButton` 包）、`wd-popup`（`NcSheet`）、`wd-dialog`、`wd-toast`、`wd-loading`、`wd-input`、`wd-datetime-picker`、`wd-search` | 统一走 Wot，交互/a11y/平台行为交给组件库；在 `src/styles/nocturne.scss` 与页面 scoped 变量里覆写圆角/背景/字号，不改视觉 |
+| **B. 视觉骨架（保留自研）** | `NcHero`、`NcBrand`、`NcEmpty`、`AppNavbar`、`CirclePostCard`、胶囊/卡片/图片流 | 这些是 Nocturne 的设计语言本体（夜色 hero、衬线标题、卡片阴影），Wot 无等价组件，保留自研 |
+| **C. 本轮新增落地** | 圈子页搜索框 `input` → `wd-search`（`variant="filled"` + `--wot-search-*` 覆写） | 已落地并截图验证，外观与原 Nocturne 搜索框一致；替换前 `wot info wd-search` 查 API，替换后 `pnpm lint:wot` + 双端构建验证 |
+
+**规则**：新增功能型控件优先选 Wot 并用 CSS 变量适配 Nocturne；新增视觉装饰/品牌表达保留自研；禁止为了「全 Wot」批量改写既有页面。存量原生控件按页面迭代顺手收口，不做全量迁移。
+
+### 8.3 图 1「继续规划」样式问题
+
+现象：空态把 `还没有正在规划的行程` 塞进黑色胶囊，与右侧提示、箭头互相挤压。
+
+原因：`.home__recent-link-title` 只有 `flex:1` 没有 `min-width:0`，flex item 默认 `min-width:auto` 导致长文本不省略撑破一行；空态误复用了有行程时的黑 pill 样式。
+
+修复：空态改 `.home__recent-link--empty`（透明底、弱化文案「还没有正在规划的行程 · 把脑海里的那个地方，先写下来。」+ 箭头），标题补 `min-width:0`；有行程时保留黑 pill `继续规划` + 单行省略标题。
+
+### 8.4 图 2「灵感目的地」重复与内容主权收口
+
+现象：首页同时出现「推荐路线」胶囊、「灵感目的地」胶囊、「灵感目的地」图片卡三处，且后两处是硬编码 `EXAMPLES` / `INSPIRATIONS`，与后台维护的 `recommended_route` 语义重叠；「换一个灵感」实际只是填第一条示例。
+
+**规划口径**：首页只保留**一个推荐入口**，数据主权归后台内容库（`Destination` → `RecommendedRoute` / `PromptTemplate` / `Attraction`）：
+
+| 区块 | 唯一数据源 | 呈现 | 点击行为 |
+|---|---|---|---|
+| 推荐路线 | `contentApi.routes()` | 横向图片卡（`coverUrl` + 天数徽章 + 标题 + 副标题） | 命中关联 `promptCode` 时填 `prompt.content`，否则填 `${days}${cities}` |
+| 灵感提示词 | `contentApi.prompts()` | 横向标签胶囊（优先 `tag`） | 填 `prompt.content` 到输入框 |
+| 景点清单 | `contentApi.attractions()` | 首页不放入口，只在目的地内容页「景点清单」tab 展开 | 单一出口 `goDestination()` |
+
+已删除首页硬编码 `EXAMPLES` / `INSPIRATIONS`、`tc:home-draft` 双轨草稿与 11 个废弃文案键（三语同步）；hero 记忆卡点击改走首条后台推荐路线。
+
+**验收**：`pnpm type-check` / `pnpm lint` / `pnpm build:h5` / `pnpm build:mp-weixin` 全绿；ego-browser H5 实景截图确认首页空态、推荐路线图片卡、圈子 `wd-search` 均正常，圈子列表加载恢复。
+
+## 9. 第四轮：站点配置 COS 化与未支持目的地兜底（2026-12-31）
+
+### 9.1 页面背景封面：STS 临时密钥 + 前端直传 COS
+
+对齐 `shen-quan` 的 `tencent-cos.provider.ts` / `cosUtils.ts` 方案，避免后端引入 multipart 与长期密钥：
+
+- 后端 `apps/console/src/upload/cosUpload.service.ts` + `cosUpload.controller.ts`：用 `qcloud-cos-sts` 按单文件 policy（`name/cos:PutObject`）下发临时密钥；所需 env：`COS_SECRET_ID` / `COS_SECRET_KEY` / `COS_BUCKET` / `COS_REGION` / `COS_APP_ID`（已写入 `.env.example`）。
+- 控制台 `src/lib/cosUpload.ts`：用 `cos-js-sdk-v5` 上传后把返回的 HTTPS 地址写入 `site_config.extra.covers`。
+- 封面位 6 个：`homeHero` / `homeGuide` / `tripsHero` / `destinationHero` / `circlesHero` / `mineHero`；未配置时客户端用 `public/covers/` 对应的本地兜底图。
+- 用户端 `src/config/siteCovers.ts` + `src/store/siteConfigStore.ts` 的 `cover(key)` getter 统一读取，首页/行程/圈子/我的/目的地页全部替换硬编码静态图。
+
+### 9.2 出行兴趣可配置
+
+- `site_config.extra.preferenceOptions`：`{ code, label: { 'zh-Hans', 'zh-Hant', en }, enabled, sortOrder }[]`，默认 `beach / nightMarket / temple / foodStreet`。
+- 管理端「站点配置」新增兴趣选项编辑器（编码、三语、启停、增删）；用户端首页偏好抽屉只渲染 `enabled` 项，选择结果存 `app_user.pref_interests`（jsonb）并贯通 `Prefs.interests` → Agent prompt。
+- 顺带修复 `SiteConfigService.save` 缓存失效口径：`get()` 按 `${CACHE_KEY}:${platform || 'all'}` 缓存，保存后逐键删除 `:all/:app/:console`，避免后台保存后 300s 读到旧值。
+
+### 9.3 未支持目的地不再生成失败
+
+- 后端 `TripsService.matchDestination` 未命中时不再抛 `TRIP_DESTINATION_UNSUPPORTED`，改合成 `ai-generic` Destination（空城市/预算，`inferDestinationName` 提取查询里的地名）。
+- Agent `query_parser.pick_group` 对空 `region_groups` 返回 `RegionGroup(code="all", cities=[])`；`plan_validator.filter_region` 放行；`mock_provider` 非 Malaysia 走 `_generic_draft` 按天数/兴趣生成 7 天骨架；`openai_provider` 条件化 `city_rule` 并注入 interests。
+- 验收：Agent 62 个 unittest 全绿；ego-browser 实测「7天冰岛自驾」生成 `AI-GENERIC · 冰岛自驾 7 天` 完整行程，封面 override 与兴趣禁用即时生效；`npm run check` / `npm run build` 全绿。

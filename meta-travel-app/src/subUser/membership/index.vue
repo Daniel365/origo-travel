@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import type { MembershipBenefitPersonalView, MembershipOverview, MembershipPlanView } from '@/api/types'
 import { membershipApi } from '@/api'
+import { useSiteConfigStore } from '@/store/siteConfigStore'
 
 definePage({ name: 'membership' })
 
 const user = useUserStore()
+const siteConfig = useSiteConfigStore()
 const router = useRouter()
 const toast = useGlobalToast()
 
@@ -96,8 +98,8 @@ async function load() {
   try {
     // 方案目录失败不挡住「我的会员」；保留上次目录或为空
     const [me, catalog] = await Promise.all([
-      membershipApi.me(),
-      membershipApi.catalog().catch(() => null),
+      membershipApi.details(),
+      membershipApi.list().catch(() => null),
     ])
     applyOverview(me)
     if (catalog) {
@@ -185,7 +187,7 @@ function goLogin() {
       :title="i18nText('membership.heroTitle')"
       :subtitle="i18nText('membership.heroSubtitle')"
       ghost="Member"
-      media="/static/nocturne/cenang.jpg"
+      :media="siteConfig.cover('membershipHero')"
       :back="true"
       @back="goBack"
     />

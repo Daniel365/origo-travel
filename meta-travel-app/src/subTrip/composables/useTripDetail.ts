@@ -11,7 +11,7 @@ export function useTripDetail() {
     loading.value = true
     failed.value = false
     try {
-      trip.value = await tripApi.detail(id)
+      trip.value = await tripApi.details(id)
     }
     catch {
       failed.value = true

@@ -18,6 +18,33 @@ import { DestinationsService } from './destinations.service';
 export class DestinationsController {
   constructor(private readonly destinations: DestinationsService) {}
 
+  /** 规范五动作：list / details / create / update / delete，与 shen-quan 对齐；旧 RESTful 路由保留兼容。 */
+  @Get('list')
+  listCanonical(@Query() query: PageQueryDto) {
+    return this.destinations.list({ query });
+  }
+
+  @Get('details/:id')
+  detailCanonical(@Param('id', ParseUUIDPipe) id: string) {
+    return this.destinations.getOrFail({ id });
+  }
+
+  @Post('create')
+  @HttpCode(200)
+  createCanonical(@Body() dto: DestinationDto) {
+    return this.destinations.createDestination({ dto });
+  }
+
+  @Put('update/:id')
+  updateCanonical(@Param('id', ParseUUIDPipe) id: string, @Body() dto: DestinationDto) {
+    return this.destinations.updateDestination({ id, dto });
+  }
+
+  @Delete('delete/:id')
+  removeCanonical(@Param('id', ParseUUIDPipe) id: string) {
+    return this.destinations.removeDestination({ id });
+  }
+
   @Get()
   list(@Query() query: PageQueryDto) {
     return this.destinations.list({ query });

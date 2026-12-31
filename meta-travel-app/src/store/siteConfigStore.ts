@@ -1,6 +1,7 @@
-import type { SiteConfig } from '@/api/types'
+import type { CoverKey, SiteConfig } from '@/api/types'
 import { defineStore } from 'pinia'
 import { siteConfigApi } from '@/api'
+import { DEFAULT_CIRCLE_TYPES, DEFAULT_PREFERENCE_OPTIONS, resolveCover, resolveCoverOr } from '@/config/siteCovers'
 import { localeManager } from '@/locales'
 import { LanguageEnum } from '@/locales/languageEnum'
 
@@ -12,7 +13,7 @@ export const DEFAULT_SITE_CONFIG: SiteConfig = {
   logoUrl: null,
   iconUrl: null,
   showPlatforms: ['app', 'console'],
-  extra: {},
+  extra: { preferenceOptions: DEFAULT_PREFERENCE_OPTIONS, circleTypes: DEFAULT_CIRCLE_TYPES, covers: {} },
   translations: {
     'zh-Hans': { title: '沅弈游', slogan: 'The art of wandering', footerCopyright: '' },
     'zh-Hant': { title: '沅弈遊', slogan: 'The art of wandering', footerCopyright: '' },
@@ -33,6 +34,18 @@ export const useSiteConfigStore = defineStore('siteConfig', {
     brandSlogan: state => state.config.translations[localeManager.current]?.slogan || '',
     brandEn: state => state.config.nameEn,
     isEnglish: () => localeManager.current === LanguageEnum.EN,
+    /** 后台启用的出行兴趣（按 sortOrder 排序），空数组表示不限 */
+    preferenceOptions: state => (state.config.extra.preferenceOptions?.length
+      ? state.config.extra.preferenceOptions.filter(item => item.enabled).sort((a, b) => a.sortOrder - b.sortOrder)
+      : DEFAULT_PREFERENCE_OPTIONS.filter(item => item.enabled)),
+    /** 后台启用且排序的圈子类型，空数组表示不限 */
+    circleTypes: state => (state.config.extra.circleTypes?.length
+      ? state.config.extra.circleTypes.filter(item => item.enabled).sort((a, b) => a.sortOrder - b.sortOrder)
+      : DEFAULT_CIRCLE_TYPES.filter(item => item.enabled)),
+    covers: state => state.config.extra.covers ?? {},
+    cover: state => (key: CoverKey) => resolveCover({ covers: state.config.extra.covers, key }),
+    coverOr: state => (key: CoverKey, fallback: string) =>
+      resolveCoverOr({ covers: state.config.extra.covers, key, fallback }),
   },
   actions: {
     setConfig(config: SiteConfig | null) {
@@ -43,7 +56,7 @@ export const useSiteConfigStore = defineStore('siteConfig', {
     },
     async load() {
       try {
-        this.setConfig(await siteConfigApi.get())
+        this.setConfig(await siteConfigApi.details())
       }
       catch {
         this.loaded = true

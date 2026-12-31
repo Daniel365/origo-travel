@@ -123,7 +123,7 @@ function goLogin() {
       :title="i18nText('mine.heroTitle')"
       :subtitle="i18nText('mine.heroSubtitle')"
       ghost="Voyage"
-      media="/static/nocturne/hill.jpg"
+      :media="siteConfig.cover('mineHero')"
       right-icon="edit"
       @right="goProfile"
     />
@@ -131,12 +131,12 @@ function goLogin() {
     <view class="nc-wrap mine__body">
       <view class="mine__profile">
         <view class="mine__cover">
-          <image class="mine__cover-img" src="/static/nocturne/street.jpg" mode="aspectFill" />
+          <image class="mine__cover-img" :src="siteConfig.cover('circlesHero')" mode="aspectFill" />
           <view class="mine__cover-fade" />
         </view>
 
-        <view v-if="user.isLoggedIn" class="mine__profile-content" @click="goProfile">
-          <view class="mine__id-row">
+        <view v-if="user.isLoggedIn" class="mine__profile-content">
+          <view class="mine__id-row" @click="goProfile">
             <view class="mine__avatar mine__avatar--overlap">
               <text>{{ avatarText }}</text>
             </view>
@@ -150,7 +150,7 @@ function goLogin() {
             </view>
           </view>
 
-          <view class="mine__stats">
+          <view class="mine__stats" @click.stop="goTrips">
             <view class="mine__stat">
               <text class="mine__stat-num nc-num">
                 {{ tripCount }}

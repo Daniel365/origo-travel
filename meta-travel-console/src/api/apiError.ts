@@ -2,6 +2,7 @@ export interface ApiErrorInit {
   code: string;
   statusCode: number;
   data?: unknown;
+  message?: string;
 }
 
 export class ApiError extends Error {
@@ -9,8 +10,8 @@ export class ApiError extends Error {
   readonly statusCode: number;
   readonly data: unknown;
 
-  constructor({ code, statusCode, data }: ApiErrorInit) {
-    super(code);
+  constructor({ code, statusCode, data, message }: ApiErrorInit) {
+    super(message || code);
     this.name = "ApiError";
     this.code = code;
     this.statusCode = statusCode;

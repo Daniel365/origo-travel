@@ -8,6 +8,17 @@ export class MembershipController {
   constructor(private readonly membership: MembershipService) {}
 
   @Public()
+  @Get('list')
+  catalogCanonical() {
+    return this.membership.catalog();
+  }
+
+  @Get('details/me')
+  meCanonical(@CurrentUser() principal: AuthPrincipal) {
+    return this.membership.overview({ userId: principal.id });
+  }
+
+  @Public()
   @Get()
   catalog() {
     return this.membership.catalog();

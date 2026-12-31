@@ -46,6 +46,8 @@ import { SystemUsersController } from './systemUsers/systemUsers.controller';
 import { SystemUsersService } from './systemUsers/systemUsers.service';
 import { UsersController } from './users/users.controller';
 import { UsersService } from './users/users.service';
+import { CosUploadController } from './upload/cosUpload.controller';
+import { CosUploadService } from './upload/cosUpload.service';
 
 @Module({
   imports: [
@@ -82,6 +84,7 @@ import { UsersService } from './users/users.service';
     MembershipController,
     SiteConfigController,
     SystemUsersController,
+    CosUploadController,
   ],
   providers: [
     DestinationsService,
@@ -96,6 +99,7 @@ import { UsersService } from './users/users.service';
     PasswordService,
     AuthCookieService,
     AttemptLimiter,
+    CosUploadService,
     { provide: APP_GUARD, useClass: ActiveAdminGuard },
   ],
 })

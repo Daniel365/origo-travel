@@ -30,6 +30,22 @@ export class UserPlanDto {
 export class UsersController {
   constructor(private readonly users: UsersService) {}
 
+  @Get('list')
+  listCanonical(@Query() query: PageQueryDto) {
+    return this.users.listUsers({ query });
+  }
+
+  /** 具名领域动作：状态/套餐变更，与 circle/admin/posts/update-status 对齐。 */
+  @Patch('update-status/:id')
+  setStatusCanonical(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UserStatusDto) {
+    return this.setStatus(id, dto);
+  }
+
+  @Patch('update-plan/:id')
+  setPlanCanonical(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UserPlanDto) {
+    return this.setPlan(id, dto);
+  }
+
   @Get()
   list(@Query() query: PageQueryDto) {
     return this.users.listUsers({ query });

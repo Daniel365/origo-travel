@@ -25,6 +25,13 @@ export class PrefsDto {
 
   @IsEnum(Level)
   level: Level;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @IsString({ each: true })
+  @Length(1, 32, { each: true })
+  interests?: string[];
 }
 
 export class GenerateDto {

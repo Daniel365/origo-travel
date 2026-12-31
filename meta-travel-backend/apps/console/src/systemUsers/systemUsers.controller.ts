@@ -57,6 +57,35 @@ export class UpdateSystemUserDto {
 export class SystemUsersController {
   constructor(private readonly systemUsers: SystemUsersService) {}
 
+  /** 规范五动作：list / create / update / delete；旧 RESTful 路由保留兼容。 */
+  @Get('list')
+  listCanonical(@Query() query: PageQueryDto) {
+    return this.systemUsers.listUsers({ query });
+  }
+
+  @Post('create')
+  createCanonical(@Body() dto: CreateSystemUserDto) {
+    return this.systemUsers.createUser({ username: dto.username, password: dto.password, role: dto.role });
+  }
+
+  @Put('update/:id')
+  updateCanonical(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateSystemUserDto,
+    @CurrentUser() principal: AuthPrincipal,
+  ) {
+    return this.systemUsers.updateUser({
+      id,
+      operatorId: principal.id,
+      data: { username: dto.username, role: dto.role, status: dto.status, password: dto.password },
+    });
+  }
+
+  @Delete('delete/:id')
+  removeCanonical(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() principal: AuthPrincipal) {
+    return this.systemUsers.remove({ id, operatorId: principal.id });
+  }
+
   @Get()
   list(@Query() query: PageQueryDto) {
     return this.systemUsers.listUsers({ query });

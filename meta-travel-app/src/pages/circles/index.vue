@@ -2,10 +2,19 @@
 import type { CirclePost } from '@/api/types'
 import { circleApi } from '@/api'
 import CirclePostCard from '@/components/CirclePostCard.vue'
+import { localeManager } from '@/locales'
+import { useSiteConfigStore } from '@/store/siteConfigStore'
+import { handleApiResults } from '@/utils/pluginMethod/apiUtils'
 
-type Tab = 'all' | 'plan' | 'photo' | 'favorites'
+definePage({
+  name: 'circles',
+  layout: 'tabbar',
+})
+
+type Tab = 'all' | 'favorites' | string
 
 const router = useRouter()
+const siteConfig = useSiteConfigStore()
 const tab = ref<Tab>('all')
 const keyword = ref('')
 const posts = ref<CirclePost[]>([])
@@ -14,12 +23,14 @@ const hasMore = ref(false)
 const loading = ref(false)
 const failed = ref(false)
 
-const tabs: { key: Tab, labelKey: string }[] = [
-  { key: 'all', labelKey: 'circles.tabs.all' },
-  { key: 'plan', labelKey: 'circles.tabs.plan' },
-  { key: 'photo', labelKey: 'circles.tabs.photo' },
-  { key: 'favorites', labelKey: 'circles.tabs.favorites' },
-]
+const tabs = computed(() => [
+  { key: 'all' as Tab, label: i18nText('circles.tabs.all') },
+  ...siteConfig.circleTypes.map(option => ({
+    key: option.code as Tab,
+    label: option.label[localeManager.current] || option.code,
+  })),
+  { key: 'favorites' as Tab, label: i18nText('circles.tabs.favorites') },
+])
 
 async function load(reset = true) {
   if (loading.value)
@@ -30,29 +41,26 @@ async function load(reset = true) {
   }
   loading.value = true
   failed.value = false
-  try {
-    if (tab.value === 'favorites') {
-      const result = await circleApi.favorites({ page: page.value, pageSize: 12 })
+  await handleApiResults({
+    api: () => tab.value === 'favorites'
+      ? circleApi.listFavorites({ page: page.value, pageSize: 12 })
+      : circleApi.listPosts({
+          type: tab.value === 'all' ? undefined : tab.value,
+          keyword: keyword.value.trim() || undefined,
+          page: page.value,
+          pageSize: 12,
+          sort: 'latest',
+        }),
+    showLoading: (val: boolean) => (loading.value = val),
+    onSuccess: (res) => {
+      const result = res.data
+      if (!result)
+        return
       posts.value = reset ? result.items : [...posts.value, ...result.items]
       hasMore.value = result.page * result.pageSize < result.total
-      return
-    }
-    const result = await circleApi.posts({
-      type: tab.value === 'all' ? undefined : tab.value,
-      keyword: keyword.value.trim() || undefined,
-      page: page.value,
-      pageSize: 12,
-      sort: 'latest',
-    })
-    posts.value = reset ? result.items : [...posts.value, ...result.items]
-    hasMore.value = result.page * result.pageSize < result.total
-  }
-  catch {
-    failed.value = true
-  }
-  finally {
-    loading.value = false
-  }
+    },
+    onError: () => (failed.value = true),
+  })
 }
 
 function loadMore() {
@@ -76,41 +84,42 @@ async function toggleLike(post: CirclePost) {
   const prev = { ...post }
   post.likedByMe = !post.likedByMe
   post.likeCount += post.likedByMe ? 1 : -1
-  try {
-    await circleApi.like(post.id, prev.likedByMe)
-    syncPost({ ...post })
-  }
-  catch {
-    Object.assign(post, prev)
-  }
+  await handleApiResults({
+    api: () => circleApi.like(post.id, prev.likedByMe),
+    onSuccess: (res) => {
+      if (res.success)
+        syncPost({ ...post })
+    },
+    onError: () => Object.assign(post, prev),
+  })
 }
 
 async function toggleFavorite(post: CirclePost) {
   const prev = { ...post }
   post.favoritedByMe = !post.favoritedByMe
   post.favoriteCount += post.favoritedByMe ? 1 : -1
-  try {
-    await circleApi.favorite(post.id, prev.favoritedByMe)
-    if (tab.value === 'favorites' && !post.favoritedByMe) {
-      posts.value = posts.value.filter(item => item.id !== post.id)
-    }
-  }
-  catch {
-    Object.assign(post, prev)
-  }
+  await handleApiResults({
+    api: () => circleApi.favorite(post.id, prev.favoritedByMe),
+    onSuccess: (res) => {
+      if (res.success && tab.value === 'favorites' && !post.favoritedByMe) {
+        posts.value = posts.value.filter(item => item.id !== post.id)
+      }
+    },
+    onError: () => Object.assign(post, prev),
+  })
 }
 
 async function remove(post: CirclePost) {
   const confirmed = await uni.showModal({ content: i18nText('circles.deleteConfirm') })
   if (!confirmed.confirm)
     return
-  try {
-    await circleApi.remove(post.id)
-    posts.value = posts.value.filter(item => item.id !== post.id)
-  }
-  catch {
-    uni.showToast({ title: i18nText('circles.loadFailed'), icon: 'none' })
-  }
+  await handleApiResults({
+    api: () => circleApi.deletePost(post.id),
+    onSuccess: (res) => {
+      if (res.success)
+        posts.value = posts.value.filter(item => item.id !== post.id)
+    },
+  })
 }
 
 function goTrip(tripId: string) {
@@ -123,26 +132,24 @@ function goTrip(tripId: string) {
     <nc-hero
       size="page"
       :title="i18nText('tabbar.circles')"
-      :subtitle="i18nText('circles.subtitle')"
-      eyebrow="TRAVEL MOMENTS"
+      :subtitle="i18nText('circles.heroSubtitle')"
+      :eyebrow="i18nText('circles.heroEyebrow')"
       ghost="Share"
-      media="/static/nocturne/beach.jpg"
+      :media="siteConfig.cover('circlesHero')"
     />
 
     <view class="nc-wrap circles__body">
       <view class="circles__top">
-        <view class="circles__search">
-          <wd-icon name="search" size="16px" />
-          <input
-            v-model="keyword"
-            :placeholder="i18nText('circles.searchPlaceholder')"
-            confirm-type="search"
-            @confirm="load()"
-          >
-          <text v-if="keyword" class="circles__search-clear" @click="keyword = ''; load()">
-            ×
-          </text>
-        </view>
+        <wd-search
+          v-model="keyword"
+          class="circles__search"
+          custom-class="circles__search-box"
+          hide-cancel
+          variant="filled"
+          :placeholder="i18nText('circles.searchPlaceholder')"
+          @search="load()"
+          @clear="load()"
+        />
         <view class="circles__publish" @click="router.push({ name: 'circlePublish' })">
           <wd-icon name="plus" size="16px" />
           <text>{{ i18nText('circles.publish') }}</text>
@@ -158,7 +165,7 @@ function goTrip(tripId: string) {
             :class="{ 'circles__tab--active': tab === item.key }"
             @click="tab = item.key; load()"
           >
-            {{ i18nText(item.labelKey) }}
+            {{ item.label }}
           </view>
         </view>
       </scroll-view>
@@ -207,19 +214,19 @@ function goTrip(tripId: string) {
   &__body { position: relative; z-index: 2; margin-top: -58px; }
   &__top { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; }
   &__search {
-    display: flex;
     flex: 1;
-    gap: 8px;
-    align-items: center;
-    height: 38px;
-    padding: 0 12px;
-    color: var(--nc-fog);
-    background: #fff;
+    --wot-search-padding: 0;
+    --wot-search-input-height: 38px;
+    --wot-search-input-radius: 999px;
+    --wot-search-input-bg: #fff;
+    --wot-search-input-font-size: 12.5px;
+    --wot-search-field-padding: 0 12px;
+    min-width: 0;
+  }
+  &__search-box {
     border: 1px solid var(--nc-line);
     border-radius: 999px;
-    input { flex: 1; min-width: 0; font-size: 12.5px; color: var(--nc-ink); }
   }
-  &__search-clear { font-size: 18px; color: var(--nc-fog); padding: 0 4px; }
   &__publish {
     display: inline-flex;
     flex: 0 0 auto;

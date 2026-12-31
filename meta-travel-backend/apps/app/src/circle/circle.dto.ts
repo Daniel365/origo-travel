@@ -1,4 +1,4 @@
-import { CirclePostType } from '@travel/middleground';
+import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
@@ -13,8 +13,10 @@ import {
 } from 'class-validator';
 
 export class CreatePostDto {
-  @IsEnum(CirclePostType)
-  type: CirclePostType;
+  /** 圈子类型由 site_config.extra.circleTypes 配置，不再写死在枚举中 */
+  @IsString()
+  @Length(1, 16)
+  type: string;
 
   @IsOptional()
   @IsString()
@@ -56,19 +58,22 @@ export class CreateCommentDto {
 
 export class CirclePageQueryDto {
   @IsOptional()
+  @Type(() => Number)
   @IsInt()
   @Min(1)
   page?: number;
 
   @IsOptional()
+  @Type(() => Number)
   @IsInt()
   @Min(1)
   @Max(50)
   pageSize?: number;
 
   @IsOptional()
-  @IsEnum(CirclePostType)
-  type?: CirclePostType;
+  @IsString()
+  @Length(1, 16)
+  type?: string;
 
   @IsOptional()
   @IsString()

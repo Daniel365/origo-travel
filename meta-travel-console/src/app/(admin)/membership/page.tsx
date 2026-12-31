@@ -520,7 +520,7 @@ export default function MembershipPage() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([api.membership.plans(), api.membership.benefits()])
+    Promise.all([api.membershipPlans.list(), api.membershipBenefits.list()])
       .then(([planList, benefitList]) => {
         if (!active) {
           return;
@@ -549,7 +549,7 @@ export default function MembershipPage() {
   async function refreshAll() {
     setRefreshing(true);
     try {
-      const [planList, benefitList] = await Promise.all([api.membership.plans(), api.membership.benefits()]);
+      const [planList, benefitList] = await Promise.all([api.membershipPlans.list(), api.membershipBenefits.list()]);
       applyConfig({ planList, benefitList });
     } catch (error) {
       toast.error(tError({ error }));
@@ -645,7 +645,7 @@ export default function MembershipPage() {
     }
     setPlanSaving(true);
     try {
-      const saved = await api.membership.savePlans({ body: body as MembershipPlanInput[] });
+      const saved = await api.membershipPlans.saveCatalog({ body: body as MembershipPlanInput[] });
       setDrafts(PlanCodec.draftsFromPlans({ plans: saved }));
       setPlanErrors({});
       setPlanSubmitError(null);
@@ -721,11 +721,11 @@ export default function MembershipPage() {
     setBenefitSaving(true);
     try {
       if (creating && createBody) {
-        const created = await api.membership.createBenefit({ body: createBody });
+        const created = await api.membershipBenefits.create({ body: createBody });
         setBenefits((prev) => sortBenefits({ list: [...prev, created] }));
         toast.success(t("membership.benefits.created", { title: created.title }));
       } else if (benefitId && updateBody) {
-        const updated = await api.membership.updateBenefit({ id: benefitId, body: updateBody });
+        const updated = await api.membershipBenefits.update({ id: benefitId, body: updateBody });
         setBenefits((prev) => sortBenefits({ list: prev.map((item) => (item.id === updated.id ? updated : item)) }));
         toast.success(t("membership.benefits.updated", { title: updated.title }));
       }
@@ -747,7 +747,7 @@ export default function MembershipPage() {
   async function toggleBenefit({ benefit, enabled }: { benefit: MembershipBenefit; enabled: boolean }) {
     setTogglingId(benefit.id);
     try {
-      const updated = await api.membership.updateBenefit({ id: benefit.id, body: { enabled } });
+      const updated = await api.membershipBenefits.update({ id: benefit.id, body: { enabled } });
       setBenefits((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
       toast.success(
         t(enabled ? "membership.benefits.toggledOn" : "membership.benefits.toggledOff", { title: benefit.title }),
@@ -773,7 +773,7 @@ export default function MembershipPage() {
     }
     setDeletingId(benefit.id);
     try {
-      await api.membership.removeBenefit({ id: benefit.id });
+      await api.membershipBenefits.delete({ id: benefit.id });
       setBenefits((prev) => prev.filter((item) => item.id !== benefit.id));
       toast.success(t("membership.benefits.deleted", { title: benefit.title }));
     } catch (error) {

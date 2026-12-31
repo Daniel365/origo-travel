@@ -27,7 +27,7 @@ export default function AttractionsPage() {
       fetchList={() => api.attractions.list()}
       create={({ body }) => api.attractions.create({ body })}
       update={({ id, body }) => api.attractions.update({ id, body })}
-      remove={({ id }) => api.attractions.remove({ id })}
+      remove={({ id }) => api.attractions.delete({ id })}
     />
   );
 }

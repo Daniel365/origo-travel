@@ -1,11 +1,7 @@
-/** 与 travel-companion-backend/apps/app 的返回结构一一对应 */
+/** 与 meta-travel-backend 的 Controller/DTO 生成契约（./globals）对齐 */
+import type { CircleTypeOption, PreferenceOption } from './globals'
 
-export interface ApiEnvelope<T = unknown> {
-  success: boolean
-  code?: string
-  data?: T
-  statusCode?: number
-}
+export type { ApiEnvelope, CircleTypeOption, PreferenceOption, SiteConfigLanguage, SiteOptionCatalog } from './globals'
 
 export type UserPlan = 'free' | 'member'
 export type Group = 'solo' | 'couple' | 'family'
@@ -50,6 +46,8 @@ export interface Prefs {
   group: Group
   pace: Pace
   level: Level
+  /** 后台可配置的出行兴趣 code 多选；空数组表示不限 */
+  interests?: string[]
 }
 
 export interface TripItem {
@@ -213,6 +211,21 @@ export interface SiteConfigTranslation {
   footerCopyright: string
 }
 
+export type CoverKey
+  = | 'homeHero'
+    | 'homeGuide'
+    | 'tripsHero'
+    | 'destinationHero'
+    | 'circlesHero'
+    | 'mineHero'
+    | 'loginHero'
+    | 'profileHero'
+    | 'membershipHero'
+    | 'tripDetailHero'
+    | 'tripCardCover'
+
+export type CoversMap = Partial<Record<CoverKey, string>>
+
 export interface SiteConfig {
   id: string
   code: string
@@ -220,7 +233,11 @@ export interface SiteConfig {
   logoUrl: string | null
   iconUrl: string | null
   showPlatforms: string[]
-  extra: Record<string, unknown>
+  extra: Record<string, unknown> & {
+    preferenceOptions?: PreferenceOption[]
+    circleTypes?: CircleTypeOption[]
+    covers?: CoversMap
+  }
   translations: Record<'zh-Hans' | 'zh-Hant' | 'en', SiteConfigTranslation>
   updatedAt: string
 }
@@ -286,7 +303,7 @@ export interface CirclePost {
   id: string
   authorId: string
   author?: CircleAuthor | null
-  type: 'plan' | 'photo'
+  type: string
   title: string | null
   content: string
   images: string[]

@@ -29,7 +29,7 @@ export default function RoutesPage() {
       fetchList={() => api.routes.list()}
       create={({ body }) => api.routes.create({ body })}
       update={({ id, body }) => api.routes.update({ id, body })}
-      remove={({ id }) => api.routes.remove({ id })}
+      remove={({ id }) => api.routes.delete({ id })}
     />
   );
 }

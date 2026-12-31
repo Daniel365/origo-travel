@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { CodedError, ErrorCode } from '@travel/core';
+import { CodedError, ErrorCode, visibleOptions } from '@travel/core';
 import {
   AppUser,
   CircleComment,
@@ -11,6 +11,7 @@ import {
   CirclePost,
   CirclePostStatus,
   CirclePostType,
+  SiteConfigService,
   Trip,
 } from '@travel/middleground';
 import { In, Repository } from 'typeorm';
@@ -20,7 +21,7 @@ export interface CircleQuery {
   userId?: string;
   page?: number;
   pageSize?: number;
-  type?: CirclePostType;
+  type?: string;
   destinationCode?: string;
   keyword?: string;
 }
@@ -34,6 +35,7 @@ export class CircleService {
     @InjectRepository(CircleFavorite) private readonly favoriteRows: Repository<CircleFavorite>,
     @InjectRepository(AppUser) private readonly users: Repository<AppUser>,
     @InjectRepository(Trip) private readonly trips: Repository<Trip>,
+    private readonly siteConfig: SiteConfigService,
   ) {}
 
   private async authorMap(userIds: string[]) {
@@ -136,6 +138,11 @@ export class CircleService {
   }
 
   async create(userId: string, dto: CreatePostDto) {
+    const catalog = await this.siteConfig.getOptions();
+    const allowedTypes = visibleOptions({ options: catalog.circleTypes }).map((item) => item.code);
+    if (!allowedTypes.includes(dto.type)) {
+      throw new CodedError({ code: ErrorCode.COMMON_VALIDATION_FAILED });
+    }
     let planSnapshot: CirclePlanSnapshot | null = null;
     let destinationCode = dto.destinationCode ?? null;
     if (dto.tripId) {
@@ -153,7 +160,7 @@ export class CircleService {
     }
     const post = this.posts.create({
       userId,
-      type: dto.type,
+      type: dto.type as CirclePostType,
       title: dto.title ?? '',
       content: dto.content ?? '',
       tripId: dto.tripId ?? null,

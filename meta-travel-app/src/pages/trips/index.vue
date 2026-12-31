@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { TripSummary } from '@/api/types'
 import { tripApi } from '@/api'
+import { useSiteConfigStore } from '@/store/siteConfigStore'
 
 definePage({
   name: 'trips',
@@ -17,6 +18,7 @@ const QUICK_STARTS = [
 ]
 
 const router = useRouter()
+const siteConfig = useSiteConfigStore()
 const user = useUserStore()
 const dialog = useGlobalDialog()
 const toast = useGlobalToast()
@@ -81,7 +83,7 @@ function remove(trip: TripSummary) {
     msg: i18nText('trips.deleteConfirm', { title: trip.title }),
     success: async () => {
       try {
-        await tripApi.remove(trip.id)
+        await tripApi.delete(trip.id)
         list.value = list.value.filter(item => item.id !== trip.id)
         total.value -= 1
         toast.success(i18nText('trips.deleted'))
@@ -115,7 +117,7 @@ function goLogin() {
       :subtitle="user.isLoggedIn ? i18nText('trips.heroSubtitle') : i18nText('trips.loginHeroSubtitle')"
       :eyebrow="user.isLoggedIn ? i18nText('trips.eyebrow') : i18nText('trips.loginEyebrow')"
       :ghost="user.isLoggedIn ? 'Trips' : 'Start'"
-      media="/static/nocturne/street.jpg"
+      :media="siteConfig.cover('tripsHero')"
       :right-icon="user.isLoggedIn ? 'plus' : ''"
       @right="goHome"
     />
@@ -180,7 +182,7 @@ function goLogin() {
 
       <template v-else-if="featured">
         <view class="trips__feature" @click="open(featured)">
-          <image class="trips__feature-img" :src="tripCover(featured.destinationCode)" mode="aspectFill" />
+          <image class="trips__feature-img" :src="siteConfig.coverOr('tripCardCover', tripCover(featured.destinationCode))" mode="aspectFill" />
           <view class="trips__feature-shade" />
           <view class="trips__feature-glow" />
           <view class="trips__feature-top">
@@ -211,7 +213,7 @@ function goLogin() {
           </view>
           <view class="trips__list">
             <view v-for="trip in rest" :key="trip.id" class="trips__card" @click="open(trip)">
-              <image class="trips__card-img" :src="tripCover(trip.destinationCode)" mode="aspectFill" />
+              <image class="trips__card-img" :src="siteConfig.coverOr('tripCardCover', tripCover(trip.destinationCode))" mode="aspectFill" />
               <view class="trips__card-body">
                 <text class="trips__name">{{ trip.title }}</text>
                 <text class="trips__meta">
@@ -231,10 +233,9 @@ function goLogin() {
 
         <view v-else class="trips__only-one">
           <text class="trips__only-hint">{{ i18nText('trips.onlyOneHint') }}</text>
-          <view class="trips__only-link" @click="goHome">
-            <text>{{ i18nText('trips.onlyOneAction') }}</text>
-            <wd-icon name="arrow-right" size="15px" />
-          </view>
+          <nc-button size="small" icon="arrow-right" @click="goHome">
+            {{ i18nText('trips.onlyOneAction') }}
+          </nc-button>
         </view>
 
         <wd-loadmore v-if="loading && list.length" state="loading" />
@@ -412,17 +413,6 @@ function goLogin() {
   }
 
   &__only-hint { font-size: 12px; line-height: 1.55; color: var(--nc-fog); }
-
-  &__only-link {
-    display: inline-flex;
-    gap: 4px;
-    align-items: center;
-    min-height: 32px;
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--nc-ink);
-    white-space: nowrap;
-  }
 
   &__quick-list { display: flex; flex-direction: column; gap: 10px; }
 

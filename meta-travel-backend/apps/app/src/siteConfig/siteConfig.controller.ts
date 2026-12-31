@@ -1,4 +1,5 @@
 import { Controller, Get, Query } from '@nestjs/common';
+import { type SiteOptionCatalog } from '@travel/core';
 import { Public, SiteConfigService, SiteConfigView } from '@travel/middleground';
 
 /** C 端公开站点配置：品牌名、标语、Logo 等，与各端内置默认值保持一致。 */
@@ -7,8 +8,21 @@ export class SiteConfigController {
   constructor(private readonly siteConfig: SiteConfigService) {}
 
   @Public()
+  @Get('details')
+  details(@Query('platform') platform?: string): Promise<SiteConfigView | null> {
+    return this.siteConfig.get({ platform: platform || 'app' });
+  }
+
+  @Public()
   @Get()
   get(@Query('platform') platform?: string): Promise<SiteConfigView | null> {
     return this.siteConfig.get({ platform: platform || 'app' });
+  }
+
+  /** 公开选项字典：出行偏好 / 圈子类型等可配置类型，统一由 site_config.extra 下发。 */
+  @Public()
+  @Get('options/list')
+  optionsList(@Query('platform') platform?: string): Promise<SiteOptionCatalog> {
+    return this.siteConfig.getOptions({ platform: platform || 'app' });
   }
 }

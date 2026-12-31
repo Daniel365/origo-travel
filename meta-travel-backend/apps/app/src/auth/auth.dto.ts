@@ -1,6 +1,8 @@
 import { Group, Level, Pace } from '@travel/core';
 import { Transform, TransformFnParams } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  IsArray,
   IsEmail,
   IsEnum,
   IsOptional,
@@ -88,6 +90,13 @@ export class UpdatePreferencesDto {
 
   @IsEnum(Level)
   level: Level;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @IsString({ each: true })
+  @Length(1, 32, { each: true })
+  interests?: string[];
 }
 
 export class WechatBindDto {

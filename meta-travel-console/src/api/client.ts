@@ -21,6 +21,7 @@ import type { Destination, DestinationInput } from "@/types/destination";
 import type { AccountStatus, UserPlan } from "@/types/enums";
 import type { SiteConfig, SiteConfigInput } from "@/types/siteConfig";
 import type { Attraction, CircleComment, CirclePost, PromptTemplate, RecommendedRoute } from "@/types/content";
+import type { SiteOptionCatalog } from "./globals";
 
 type QueryValue = string | number | undefined;
 
@@ -56,7 +57,7 @@ abstract class BaseResource {
 
   protected call<T>({ action, id, query, body }: CallInput): Promise<T> {
     const def = registry.find({ resource: this.resource, action });
-    let url = def.path;
+    let url: string = def.path;
     if (id !== undefined) {
       const encoded = encodeURIComponent(id);
       url = url.replace(":id", encoded).replace(":code", encoded);
@@ -84,8 +85,8 @@ abstract class ListResource<T> extends BaseResource {
 }
 
 abstract class CrudResource<T, Input extends object> extends ListResource<T> {
-  detail({ id }: { id: string }): Promise<T> {
-    return this.call<T>({ action: "detail", id });
+  details({ id }: { id: string }): Promise<T> {
+    return this.call<T>({ action: "details", id });
   }
 
   create({ body }: { body: Input }): Promise<T> {
@@ -96,8 +97,8 @@ abstract class CrudResource<T, Input extends object> extends ListResource<T> {
     return this.call<T>({ action: "update", id, body });
   }
 
-  remove({ id }: { id: string }): Promise<{ id: string }> {
-    return this.call<{ id: string }>({ action: "remove", id });
+  delete({ id }: { id: string }): Promise<{ id: string }> {
+    return this.call<{ id: string }>({ action: "delete", id });
   }
 }
 
@@ -132,11 +133,11 @@ class DestinationsApi extends CrudResource<Destination, DestinationInput> {
 class UsersApi extends ListResource<ConsoleUser> {
   protected readonly resource = "users";
 
-  setStatus({ id, status }: { id: string; status: AccountStatus }): Promise<ConsoleUser> {
-    return this.call<ConsoleUser>({ action: "status", id, body: { status } });
+  updateStatus({ id, status }: { id: string; status: AccountStatus }): Promise<ConsoleUser> {
+    return this.call<ConsoleUser>({ action: "update-status", id, body: { status } });
   }
 
-  setPlan({
+  updatePlan({
     id,
     plan,
     planCode,
@@ -145,54 +146,89 @@ class UsersApi extends ListResource<ConsoleUser> {
     plan?: UserPlan;
     planCode?: string | null;
   }): Promise<ConsoleUser> {
-    return this.call<ConsoleUser>({ action: "plan", id, body: { plan, planCode } });
+    return this.call<ConsoleUser>({ action: "update-plan", id, body: { plan, planCode } });
   }
 }
 
-class MembershipApi extends BaseResource {
-  protected readonly resource = "membership";
+class MembershipPlansApi extends BaseResource {
+  protected readonly resource = "membershipPlans";
 
-  plans(): Promise<MembershipPlan[]> {
-    return this.call<MembershipPlan[]>({ action: "plans" });
+  list(): Promise<MembershipPlan[]> {
+    return this.call<MembershipPlan[]>({ action: "list" });
   }
 
-  savePlans({ body }: { body: MembershipPlanInput[] }): Promise<MembershipPlan[]> {
-    return this.call<MembershipPlan[]>({ action: "savePlans", body: { plans: body } });
+  saveCatalog({ body }: { body: MembershipPlanInput[] }): Promise<MembershipPlan[]> {
+    return this.call<MembershipPlan[]>({ action: "saveCatalog", body: { plans: body } });
   }
 
-  savePlan({
-    code,
-    body,
-  }: {
-    code: string;
-    body: Omit<MembershipPlanInput, "code">;
-  }): Promise<MembershipPlan> {
-    return this.call<MembershipPlan>({ action: "savePlan", id: code, body });
+  create({ body }: { body: MembershipPlanInput }): Promise<MembershipPlan> {
+    return this.call<MembershipPlan>({ action: "create", body });
   }
 
-  removePlan({ code }: { code: string }): Promise<{ code: string }> {
-    return this.call<{ code: string }>({ action: "removePlan", id: code });
+  update({ id, body }: { id: string; body: Omit<MembershipPlanInput, "code"> }): Promise<MembershipPlan> {
+    return this.call<MembershipPlan>({ action: "update", id, body });
   }
 
-  benefits(): Promise<MembershipBenefit[]> {
-    return this.call<MembershipBenefit[]>({ action: "benefits" });
+  delete({ id }: { id: string }): Promise<{ code: string }> {
+    return this.call<{ code: string }>({ action: "delete", id });
+  }
+}
+
+class MembershipBenefitsApi extends BaseResource {
+  protected readonly resource = "membershipBenefits";
+
+  list(): Promise<MembershipBenefit[]> {
+    return this.call<MembershipBenefit[]>({ action: "list" });
   }
 
-  createBenefit({ body }: { body: MembershipBenefitInput }): Promise<MembershipBenefit> {
-    return this.call<MembershipBenefit>({ action: "createBenefit", body });
+  create({ body }: { body: MembershipBenefitInput }): Promise<MembershipBenefit> {
+    return this.call<MembershipBenefit>({ action: "create", body });
   }
 
-  updateBenefit({ id, body }: { id: string; body: MembershipBenefitUpdate }): Promise<MembershipBenefit> {
-    return this.call<MembershipBenefit>({ action: "updateBenefit", id, body });
+  update({ id, body }: { id: string; body: MembershipBenefitUpdate }): Promise<MembershipBenefit> {
+    return this.call<MembershipBenefit>({ action: "update", id, body });
   }
 
-  removeBenefit({ id }: { id: string }): Promise<{ id: string }> {
-    return this.call<{ id: string }>({ action: "removeBenefit", id });
+  delete({ id }: { id: string }): Promise<{ id: string }> {
+    return this.call<{ id: string }>({ action: "delete", id });
   }
+}
+
+export interface ConsoleTripReport extends Omit<ConsoleTrip, "days"> {
+  query: string;
+  destinationName: string;
+  startDate: string;
+  wedding: boolean;
+  parsed: Record<string, unknown>;
+  prefs: Record<string, unknown>;
+  days: unknown[];
+  hotelPick: Record<string, unknown>;
+  checklist: Record<string, boolean>;
+  risks: unknown[];
+  budget: Record<string, unknown>;
+  status: string;
+  createdAt: string;
+  updatedAt: string;
+  user: { id: string; email: string; nickname: string };
+  generationLogs: {
+    id: string;
+    query: string;
+    provider: string;
+    model: string;
+    status: string;
+    durationMs: number;
+    errorCode: string | null;
+    createdAt: string;
+  }[];
+  kb: Record<string, unknown> | null;
 }
 
 class TripsApi extends ListResource<ConsoleTrip> {
   protected readonly resource = "trips";
+
+  details({ id }: { id: string }): Promise<ConsoleTripReport> {
+    return this.call<ConsoleTripReport>({ action: "details", id });
+  }
 }
 
 class GenerationLogsApi extends ListResource<GenerationLog> {
@@ -202,12 +238,20 @@ class GenerationLogsApi extends ListResource<GenerationLog> {
 class SiteConfigApi extends BaseResource {
   protected readonly resource = "siteConfig";
 
-  get(): Promise<SiteConfig> {
-    return this.call<SiteConfig>({ action: "get" });
+  details(): Promise<SiteConfig> {
+    return this.call<SiteConfig>({ action: "details" });
   }
 
-  save({ body }: { body: SiteConfigInput }): Promise<SiteConfig> {
-    return this.call<SiteConfig>({ action: "save", body });
+  update({ body }: { body: SiteConfigInput }): Promise<SiteConfig> {
+    return this.call<SiteConfig>({ action: "update", body });
+  }
+}
+
+class OptionsApi extends BaseResource {
+  protected readonly resource = "options";
+
+  list(): Promise<SiteOptionCatalog> {
+    return this.call<SiteOptionCatalog>({ action: "list" });
   }
 }
 
@@ -222,8 +266,8 @@ class SystemUsersApi extends ListResource<SystemUser> {
     return this.call<SystemUser>({ action: "update", id, body });
   }
 
-  remove({ id }: { id: string }): Promise<{ id: string }> {
-    return this.call<{ id: string }>({ action: "remove", id });
+  delete({ id }: { id: string }): Promise<{ id: string }> {
+    return this.call<{ id: string }>({ action: "delete", id });
   }
 }
 
@@ -244,32 +288,56 @@ class ContentResourceApi<T> extends BaseResource {
     return this.call<T>({ action: "update", id, body });
   }
 
-  remove({ id }: { id: string }): Promise<unknown> {
-    return this.call<unknown>({ action: "remove", id });
+  delete({ id }: { id: string }): Promise<unknown> {
+    return this.call<unknown>({ action: "delete", id });
   }
 }
 
-class CircleAdminApi extends BaseResource {
-  protected readonly resource = "circleAdmin";
+class CirclePostsApi extends BaseResource {
+  protected readonly resource = "circlePosts";
 
-  posts({ status, type }: { status?: string; type?: string } = {}): Promise<CirclePost[]> {
-    return this.call<CirclePost[]>({ action: "posts", query: { status, type } });
+  list({ status, type }: { status?: string; type?: string } = {}): Promise<CirclePost[]> {
+    return this.call<CirclePost[]>({ action: "list", query: { status, type } });
   }
 
-  setStatus({ id, status }: { id: string; status: "active" | "hidden" }): Promise<CirclePost> {
-    return this.call<CirclePost>({ action: "setStatus", id, body: { status } });
+  updateStatus({ id, status }: { id: string; status: "active" | "hidden" }): Promise<CirclePost> {
+    return this.call<CirclePost>({ action: "update-status", id, body: { status } });
   }
 
-  removePost({ id }: { id: string }): Promise<unknown> {
-    return this.call<unknown>({ action: "removePost", id });
+  delete({ id }: { id: string }): Promise<unknown> {
+    return this.call<unknown>({ action: "delete", id });
+  }
+}
+
+class CircleCommentsApi extends BaseResource {
+  protected readonly resource = "circleComments";
+
+  list({ postId }: { postId?: string } = {}): Promise<CircleComment[]> {
+    return this.call<CircleComment[]>({ action: "list", query: { postId } });
   }
 
-  comments({ postId }: { postId?: string } = {}): Promise<CircleComment[]> {
-    return this.call<CircleComment[]>({ action: "comments", query: { postId } });
+  delete({ id }: { id: string }): Promise<unknown> {
+    return this.call<unknown>({ action: "delete", id });
   }
+}
 
-  removeComment({ id }: { id: string }): Promise<unknown> {
-    return this.call<unknown>({ action: "removeComment", id });
+export interface CosUploadConfig {
+  tmpSecretId: string;
+  tmpSecretKey: string;
+  sessionToken: string;
+  bucket: string;
+  region: string;
+  key: string;
+  publicUrl: string;
+  startTime: number;
+  expiredTime: number;
+}
+
+class UploadApi extends BaseResource {
+  protected readonly resource = "upload";
+
+  cosConfig({ fileName }: { fileName?: string } = {}): Promise<CosUploadConfig> {
+    return this.call<CosUploadConfig>({ action: "cosConfig", query: { fileName } });
   }
 }
 
@@ -278,15 +346,19 @@ export const api = {
   dashboard: new DashboardApi(),
   destinations: new DestinationsApi(),
   users: new UsersApi(),
-  membership: new MembershipApi(),
+  membershipPlans: new MembershipPlansApi(),
+  membershipBenefits: new MembershipBenefitsApi(),
   trips: new TripsApi(),
   generationLogs: new GenerationLogsApi(),
   siteConfig: new SiteConfigApi(),
+  options: new OptionsApi(),
   systemUsers: new SystemUsersApi(),
   routes: new ContentResourceApi<RecommendedRoute>("routes"),
   prompts: new ContentResourceApi<PromptTemplate>("prompts"),
   attractions: new ContentResourceApi<Attraction>("attractions"),
-  circleAdmin: new CircleAdminApi(),
+  circlePosts: new CirclePostsApi(),
+  circleComments: new CircleCommentsApi(),
+  upload: new UploadApi(),
 };
 
 export type { ListResource };

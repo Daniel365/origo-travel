@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { OptimizeAction, TripItem } from '@/api/types'
 import { tripApi } from '@/api'
+import { useSiteConfigStore } from '@/store/siteConfigStore'
 import BudgetPanel from '../components/BudgetPanel.vue'
 import CountdownPanel from '../components/CountdownPanel.vue'
 import HotelPanel from '../components/HotelPanel.vue'
@@ -23,6 +24,7 @@ type ExportKind = 'copyBasic' | 'copyFull' | 'download' | 'print' | 'video'
 
 const router = useRouter()
 const user = useUserStore()
+const siteConfig = useSiteConfigStore()
 const dialog = useGlobalDialog()
 const toast = useGlobalToast()
 const { trip, loading, failed, load, apply, toggle } = useTripDetail()
@@ -45,7 +47,10 @@ onShow(() => {
 const heroMedia = computed(() => {
   const current = trip.value
   if (!current) {
-    return '/static/nocturne/hill.jpg'
+    return siteConfig.coverOr('tripDetailHero', '/static/nocturne/hill.jpg')
+  }
+  if (siteConfig.covers.tripDetailHero?.trim()) {
+    return siteConfig.cover('tripDetailHero')
   }
   return current.parsed.wedding ? '/static/nocturne/hill.jpg' : tripCover(current.destination.code)
 })
@@ -271,8 +276,12 @@ function goSort() {
           <wd-icon :name="action.icon" size="18px" />
         </view>
         <view class="options__texts">
-          <text class="options__name">{{ action.name }}</text>
-          <text class="options__desc">{{ action.desc }}</text>
+          <text class="options__name">
+            {{ action.name }}
+          </text>
+          <text class="options__desc">
+            {{ action.desc }}
+          </text>
         </view>
         <wd-icon name="arrow-right" size="16px" />
       </view>
@@ -296,8 +305,12 @@ function goSort() {
           <wd-icon :name="action.icon" size="18px" />
         </view>
         <view class="options__texts">
-          <text class="options__name">{{ action.name }}</text>
-          <text v-if="action.description" class="options__desc">{{ action.description }}</text>
+          <text class="options__name">
+            {{ action.name }}
+          </text>
+          <text v-if="action.description" class="options__desc">
+            {{ action.description }}
+          </text>
         </view>
         <wd-icon name="arrow-right" size="16px" />
       </view>

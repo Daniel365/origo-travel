@@ -25,7 +25,7 @@ The JSON MUST validate against this JSON schema:
 {schema}
 Rules:
 - Produce exactly {days} days. Every day has at least 1 item.
-- Every day.city MUST be one of: {cities}. Never plan cities outside this list.
+- {city_rule}
 - Item type is one of transport|sight|food|lodging|ceremony; transit.mode is one of none|walk|grab|taxi|metro|train|bus|car|ferry|flight.
 - transit describes travel from this item to the NEXT item; the last item of a day uses {{"mode":"none","minutes":0}}.
 - dayStart is "HH:MM" (24h) and is the start time of the first item; items run sequentially.
@@ -41,6 +41,7 @@ All region groups (cities from different groups cannot be mixed): {region_groups
 Geography rule: {geo_rule}
 Rainy months: {rainy_months}
 Traveller preferences: group={group}, pace={pace}, budget level={level}
+Travel interests (optional, may be empty): {interests}
 Days: {days}
 Wedding trip: {wedding}"""
 
@@ -109,8 +110,16 @@ class OpenAiProvider(BaseLlmProvider):
             ceremony_rule = CEREMONY_ON
         schema = json.dumps(PlanDraft.model_json_schema(by_alias=True), ensure_ascii=False)
         cities = json.dumps(context.group.cities, ensure_ascii=False)
+        city_rule = (
+            f"Every day.city MUST be one of: {cities}. Never plan cities outside this list."
+            if context.group.cities
+            else f"Destination is {destination.name}; choose realistic cities/areas within it and keep them consistent across days."
+        )
         system = SYSTEM_PROMPT.format(
-            schema=schema, days=context.parsed.days, cities=cities, ceremony_rule=ceremony_rule
+            schema=schema,
+            days=context.parsed.days,
+            city_rule=city_rule,
+            ceremony_rule=ceremony_rule,
         )
         region_groups = json.dumps(
             [group.model_dump(by_alias=True) for group in destination.region_groups],
@@ -129,6 +138,7 @@ class OpenAiProvider(BaseLlmProvider):
             group=request.prefs.group.value,
             pace=request.prefs.pace.value,
             level=request.prefs.level.value,
+            interests=", ".join(request.prefs.interests) if request.prefs.interests else "none",
             days=context.parsed.days,
             wedding=str(context.parsed.wedding).lower(),
         )

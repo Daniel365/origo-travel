@@ -151,18 +151,19 @@ class TestMockPlan(ApiTestCase):
         self.assertNotIn("KLCC 公园音乐喷泉", [item["title"] for item in day1["items"]])
 
     def test_unsupported_destination(self):
-        destination = self.destination(overrides={"code": "japan", "name": "日本"})
-        response = self.generate(payload=self.payload(query="5天日本", destination=destination))
-        self.assertEqual(response.status_code, 422)
-        self.assertEqual(
-            response.json(),
-            {"success": False, "code": "PLAN_UNSUPPORTED_DESTINATION", "statusCode": 422},
+        destination = self.destination(
+            overrides={"code": "japan", "name": "日本", "regionGroups": []}
         )
+        response = self.generate(payload=self.payload(query="5天日本", destination=destination))
+        self.assertEqual(response.status_code, 200)
+        data = response.json()["data"]["days"]
+        self.assertEqual(len(data), 5)
+        self.assertEqual(data[0]["city"], "日本")
 
     def test_east_only_group_has_no_sample_days(self):
         response = self.generate(payload=self.payload(query="5天沙巴仙本那"))
-        self.assertEqual(response.status_code, 422)
-        self.assertEqual(response.json()["code"], "PLAN_UNSUPPORTED_DESTINATION")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.json()["data"]["days"]), 5)
 
 
 if __name__ == "__main__":

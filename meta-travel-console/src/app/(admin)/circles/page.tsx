@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { toast } from "sonner";
 import { api } from "@/api/client";
+import { handleApiResults } from "@/api/requestUtils";
+import type { CircleTypeOption } from "@/api/globals";
 import { useConfirm } from "@/components/confirmProvider";
 import { PageHeader } from "@/components/pageHeader";
 import { Button } from "@/components/ui/button";
@@ -16,7 +17,7 @@ import {
 } from "@/components/table/columns";
 import { DataTable } from "@/components/table/dataTable";
 import { SearchBar } from "@/components/table/searchBar";
-import { t, tError } from "@/i18n";
+import { t } from "@/i18n";
 import type { CircleComment, CirclePost } from "@/types/content";
 
 export default function CirclesPage() {
@@ -28,44 +29,38 @@ export default function CirclesPage() {
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [selectedPostId, setSelectedPostId] = useState<string | null>(null);
+  const [circleTypes, setCircleTypes] = useState<CircleTypeOption[]>([]);
 
   const reload = useCallback(async () => {
-    setLoading(true);
-    try {
-      const [nextPosts, nextComments] = await Promise.all([
-        api.circleAdmin.posts({ status: status === "all" ? undefined : status }),
-        api.circleAdmin.comments(),
-      ]);
-      setPosts(nextPosts);
-      setComments(nextComments);
-    } catch (error) {
-      toast.error(tError({ error }));
-    } finally {
-      setLoading(false);
-    }
+    await handleApiResults({
+      api: () =>
+        Promise.all([
+          api.circlePosts.list({ status: status === "all" ? undefined : status }),
+          api.circleComments.list(),
+        ]),
+      showLoading: setLoading,
+      onSuccess: (res) => {
+        if (!res.data) return;
+        setPosts(res.data[0]);
+        setComments(res.data[1]);
+      },
+    });
   }, [status]);
 
   useEffect(() => {
     let active = true;
-    Promise.all([
-      api.circleAdmin.posts({ status: status === "all" ? undefined : status }),
-      api.circleAdmin.comments(),
-    ])
-      .then(([nextPosts, nextComments]) => {
-        if (!active) return;
-        setPosts(nextPosts);
-        setComments(nextComments);
-      })
-      .catch((error: unknown) => {
-        if (active) toast.error(tError({ error }));
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+    void reload();
+    void handleApiResults({
+      api: () => api.options.list(),
+      showErrorToast: false,
+      onSuccess: (res) => {
+        if (active && res.data) setCircleTypes(res.data.circleTypes);
+      },
+    });
     return () => {
       active = false;
     };
-  }, [status]);
+  }, [reload]);
 
   const visiblePosts = posts.filter((post) => {
     const kw = keyword.trim().toLowerCase();
@@ -79,15 +74,14 @@ export default function CirclesPage() {
   async function toggleStatus(post: CirclePost) {
     const next = post.status === "active" ? "hidden" : "active";
     setBusyId(post.id);
-    try {
-      await api.circleAdmin.setStatus({ id: post.id, status: next });
-      toast.success(t("common.updated"));
-      await reload();
-    } catch (error) {
-      toast.error(tError({ error }));
-    } finally {
-      setBusyId(null);
-    }
+    await handleApiResults({
+      api: () => api.circlePosts.updateStatus({ id: post.id, status: next }),
+      successMessage: t("common.updated"),
+      showLoading: (val) => {
+        if (!val) setBusyId(null);
+      },
+      onSuccess: () => void reload(),
+    });
   }
 
   async function removePost(post: CirclePost) {
@@ -97,16 +91,17 @@ export default function CirclesPage() {
     });
     if (!ok) return;
     setBusyId(post.id);
-    try {
-      await api.circleAdmin.removePost({ id: post.id });
-      if (selectedPostId === post.id) setSelectedPostId(null);
-      toast.success(t("common.deleted"));
-      await reload();
-    } catch (error) {
-      toast.error(tError({ error }));
-    } finally {
-      setBusyId(null);
-    }
+    await handleApiResults({
+      api: () => api.circlePosts.delete({ id: post.id }),
+      successMessage: t("common.deleted"),
+      showLoading: (val) => {
+        if (!val) setBusyId(null);
+      },
+      onSuccess: () => {
+        if (selectedPostId === post.id) setSelectedPostId(null);
+        void reload();
+      },
+    });
   }
 
   async function removeComment(comment: CircleComment) {
@@ -116,15 +111,14 @@ export default function CirclesPage() {
     });
     if (!ok) return;
     setBusyId(comment.id);
-    try {
-      await api.circleAdmin.removeComment({ id: comment.id });
-      toast.success(t("common.deleted"));
-      await reload();
-    } catch (error) {
-      toast.error(tError({ error }));
-    } finally {
-      setBusyId(null);
-    }
+    await handleApiResults({
+      api: () => api.circleComments.delete({ id: comment.id }),
+      successMessage: t("common.deleted"),
+      showLoading: (val) => {
+        if (!val) setBusyId(null);
+      },
+      onSuccess: () => void reload(),
+    });
   }
 
   const columns = [
@@ -137,7 +131,9 @@ export default function CirclesPage() {
       key: "type",
       labelKey: "类型",
       render: ({ row }) => (
-        <Badge variant="outline">{row.type === "plan" ? "旅游计划" : "旅游拍照"}</Badge>
+        <Badge variant="outline">
+          {circleTypes.find((option) => option.code === row.type)?.label["zh-Hans"] ?? row.type}
+        </Badge>
       ),
     }),
     new TextColumn<CirclePost>({

@@ -1,0 +1,32 @@
+{
+  "compilerOptions": {
+    "module": "commonjs",
+    "declaration": true,
+    "removeComments": true,
+    "emitDecoratorMetadata": true,
+    "experimentalDecorators": true,
+    "allowSyntheticDefaultImports": true,
+    "esModuleInterop": true,
+    "target": "ES2021",
+    "sourceMap": true,
+    "outDir": "./dist",
+    "baseUrl": "./",
+    "skipLibCheck": true,
+    "strictNullChecks": false,
+    "noImplicitAny": false,
+    "strictBindCallApply": false,
+    "forceConsistentCasingInFileNames": false,
+    "noFallthroughCasesInSwitch": false,
+    "types": ["node", "jest"],
+    "paths": {
+      "@travel/core": ["libs/core/src"],
+      "@travel/core/*": ["libs/core/src/*"],
+      "@travel/redis": ["libs/redis/src"],
+      "@travel/redis/*": ["libs/redis/src/*"],
+      "@travel/middleground": ["libs/middleground/src"],
+      "@travel/middleground/*": ["libs/middleground/src/*"]
+    }
+  },
+  "include": ["apps/*/src/**/*.ts", "libs/*/src/**/*.ts", "scripts/**/*.ts"],
+  "exclude": ["node_modules", "dist", "libs/*/dist", "**/*.d.ts"]
+}

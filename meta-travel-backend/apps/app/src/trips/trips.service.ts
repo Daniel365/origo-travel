@@ -1,0 +1,319 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import {
+  businessDate,
+  CodedError,
+  ErrorCode,
+  GenerationStatus,
+  ItineraryEngine,
+  TripDay,
+  Prefs,
+  HotelPick,
+} from '@travel/core';
+import {
+  AgentClient,
+  AgentPlan,
+  AiGenerationLog,
+  AppUser,
+  Destination,
+  DestinationCacheService,
+  resolveEffectivePlan,
+  Trip,
+} from '@travel/middleground';
+import { Repository } from 'typeorm';
+import { QuotaService } from './quota.service';
+import { TripSummaryView, TripView, TripViews } from './trip.view';
+import { ChecklistDto, GenerateDto, HotelsDto, ItineraryDto, OptimizeDto } from './trips.dto';
+
+const MAX_CHECKLIST_KEYS = 500;
+
+interface OwnedTrip {
+  userId: string;
+  id: string;
+}
+
+interface EditableTrip {
+  trip: Trip;
+  destination: Destination;
+}
+
+@Injectable()
+export class TripsService {
+  private readonly logger = new Logger(TripsService.name);
+
+  constructor(
+    @InjectRepository(Trip) private readonly trips: Repository<Trip>,
+    @InjectRepository(Destination) private readonly destinations: Repository<Destination>,
+    @InjectRepository(AiGenerationLog) private readonly logs: Repository<AiGenerationLog>,
+    @InjectRepository(AppUser) private readonly users: Repository<AppUser>,
+    private readonly destinationCache: DestinationCacheService,
+    private readonly agent: AgentClient,
+    private readonly engine: ItineraryEngine,
+    private readonly quota: QuotaService,
+  ) {}
+
+  async generate({ userId, dto }: { userId: string; dto: GenerateDto }): Promise<TripView> {
+    const startDate = dto.startDate || businessDate({ offsetDays: 30 });
+    if (startDate < businessDate()) {
+      throw this.invalid({ field: 'startDate', rule: 'minDate' });
+    }
+    // Resolve the destination before charging the quota.
+    const destination = await this.matchDestination({ query: dto.query });
+    const user = await this.users.findOneByOrFail({ id: userId });
+    const effectivePlan = resolveEffectivePlan({ plan: user.plan, memberUntil: user.memberUntil });
+    const quotaKey = await this.quota.consume({
+      userId,
+      plan: effectivePlan,
+      planCode: user.planCode,
+    });
+    const startedAt = Date.now();
+    try {
+      const plan = await this.requestPlan({ query: dto.query, startDate, dto, destination });
+      const trip = await this.trips.save(
+        this.buildTrip({ userId, dto, startDate, destination, plan }),
+      );
+      await this.log({ userId, query: dto.query, startedAt, plan, tripId: trip.id });
+      return TripViews.detail({ trip, destination, engine: this.engine });
+    } catch (err) {
+      await this.quota.refund({ key: quotaKey });
+      await this.log({ userId, query: dto.query, startedAt, error: err });
+      throw err;
+    }
+  }
+
+  async list({
+    userId,
+    page = 1,
+    pageSize = 20,
+  }: {
+    userId: string;
+    page?: number;
+    pageSize?: number;
+  }): Promise<{
+    list: TripSummaryView[];
+    pageInfo: { total: number; page: number; pageSize: number };
+  }> {
+    const [rows, total] = await this.trips.findAndCount({
+      where: { userId },
+      order: { createdAt: 'DESC' },
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+    });
+    return {
+      list: rows.map((trip) => TripViews.summary({ trip })),
+      pageInfo: { total, page, pageSize },
+    };
+  }
+
+  async detail({ userId, id }: OwnedTrip): Promise<TripView> {
+    const trip = await this.owned({ userId, id });
+    const destination = await this.destinations.findOneBy({ code: trip.destinationCode });
+    return TripViews.detail({ trip, destination, engine: this.engine });
+  }
+
+  async remove({ userId, id }: OwnedTrip): Promise<{ id: string }> {
+    const result = await this.trips.delete({ id, userId });
+    if (!result.affected) {
+      throw new CodedError({ code: ErrorCode.TRIP_NOT_FOUND });
+    }
+    return { id };
+  }
+
+  /** Reorder, move across days, or delete items (ids left out are removed). */
+  async updateItinerary({ userId, id, dto }: OwnedTrip & { dto: ItineraryDto }) {
+    const editable = await this.editable({ userId, id });
+    const days = this.engine.applyOrdering({ days: editable.trip.days, ordering: dto.days });
+    return this.recompute({ ...editable, days });
+  }
+
+  async updateHotels({ userId, id, dto }: OwnedTrip & { dto: HotelsDto }) {
+    const editable = await this.editable({ userId, id });
+    Object.entries(dto.pick).forEach(([city, index]) => {
+      const group = editable.destination.hotels.find((g) => g.city === city);
+      if (!group || !Number.isInteger(index) || !group.list[index]) {
+        throw this.invalid({ field: `pick.${city}`, rule: 'isIn' });
+      }
+    });
+    return this.recompute({ ...editable, hotelPick: { ...editable.trip.hotelPick, ...dto.pick } });
+  }
+
+  async optimize({ userId, id, dto }: OwnedTrip & { dto: OptimizeDto }) {
+    const editable = await this.editable({ userId, id });
+    const { trip, destination } = editable;
+    const result = this.engine.optimize({
+      action: dto.action,
+      days: trip.days,
+      prefs: trip.prefs,
+      hotels: destination.hotels,
+      hotelPick: trip.hotelPick,
+    });
+    return this.recompute({ ...editable, ...result });
+  }
+
+  async updateChecklist({ userId, id, dto }: OwnedTrip & { dto: ChecklistDto }) {
+    const trip = await this.owned({ userId, id });
+    if (!(dto.key in trip.checklist) && Object.keys(trip.checklist).length >= MAX_CHECKLIST_KEYS) {
+      throw this.invalid({ field: 'key', rule: 'maxKeys' });
+    }
+    // Single-statement jsonb merge so quick successive ticks cannot overwrite each other.
+    await this.trips
+      .createQueryBuilder()
+      .update(Trip)
+      .set({ checklist: () => 'checklist || jsonb_build_object(:key::text, :checked::boolean)' })
+      .where('id = :id', { id: trip.id })
+      .setParameters({ key: dto.key, checked: dto.checked })
+      .execute();
+    return this.detail({ userId, id });
+  }
+
+  private async recompute({
+    trip,
+    destination,
+    days = trip.days,
+    prefs = trip.prefs,
+    hotelPick = trip.hotelPick,
+  }: EditableTrip & { days?: TripDay[]; prefs?: Prefs; hotelPick?: HotelPick }) {
+    const budget = this.engine.computeBudget({ days, prefs, kb: destination, hotelPick });
+    const risks = this.engine.computeRisks({
+      parsed: trip.parsed,
+      startDate: trip.startDate,
+      days,
+      kb: destination,
+    });
+    // Only the recomputed columns, so a concurrent checklist tick is not clobbered.
+    await this.trips.update({ id: trip.id }, { days, prefs, hotelPick, budget, risks });
+    return this.detail({ userId: trip.userId, id: trip.id });
+  }
+
+  private async owned({ userId, id }: OwnedTrip): Promise<Trip> {
+    const trip = await this.trips.findOneBy({ id, userId });
+    if (!trip) {
+      throw new CodedError({ code: ErrorCode.TRIP_NOT_FOUND });
+    }
+    return trip;
+  }
+
+  private async editable({ userId, id }: OwnedTrip): Promise<EditableTrip> {
+    const trip = await this.owned({ userId, id });
+    const destination = await this.destinations.findOneBy({ code: trip.destinationCode });
+    if (!destination) {
+      throw new CodedError({ code: ErrorCode.DESTINATION_NOT_FOUND });
+    }
+    return { trip, destination };
+  }
+
+  private async matchDestination({ query }: { query: string }): Promise<Destination> {
+    const match = await this.destinationCache.matchQuery({ query });
+    const destination =
+      match && (await this.destinations.findOneBy({ code: match.code, enabled: true }));
+    if (!destination) {
+      throw new CodedError({ code: ErrorCode.TRIP_DESTINATION_UNSUPPORTED });
+    }
+    return destination;
+  }
+
+  private requestPlan({
+    query,
+    startDate,
+    dto,
+    destination,
+  }: {
+    query: string;
+    startDate: string;
+    dto: GenerateDto;
+    destination: Destination;
+  }): Promise<AgentPlan> {
+    const { code, name, keywords, regionGroups, geoRule, rainyMonths } = destination;
+    return this.agent.generate({
+      request: {
+        query,
+        startDate,
+        prefs: dto.prefs,
+        destination: { code, name, keywords, regionGroups, geoRule, rainyMonths },
+      },
+    });
+  }
+
+  private buildTrip({
+    userId,
+    dto,
+    startDate,
+    destination,
+    plan,
+  }: {
+    userId: string;
+    dto: GenerateDto;
+    startDate: string;
+    destination: Destination;
+    plan: AgentPlan;
+  }): Trip {
+    const { days, parsed } = plan;
+    const prefs = { ...dto.prefs };
+    const hotelPick = this.engine.defaultHotelPick({
+      hotels: destination.hotels,
+      level: prefs.level,
+    });
+    return this.trips.create({
+      userId,
+      destinationCode: destination.code,
+      title: plan.title.slice(0, 255),
+      query: dto.query,
+      startDate,
+      wedding: parsed.wedding,
+      prefs,
+      parsed,
+      days,
+      hotelPick,
+      checklist: {},
+      budget: this.engine.computeBudget({ days, prefs, kb: destination, hotelPick }),
+      risks: this.engine.computeRisks({ parsed, startDate, days, kb: destination }),
+    });
+  }
+
+  private async log({
+    userId,
+    query,
+    startedAt,
+    plan,
+    tripId = null,
+    error,
+  }: {
+    userId: string;
+    query: string;
+    startedAt: number;
+    plan?: AgentPlan;
+    tripId?: string | null;
+    error?: unknown;
+  }): Promise<void> {
+    let status = GenerationStatus.success;
+    let errorCode: string | null = null;
+    if (error) {
+      status = GenerationStatus.failed;
+      errorCode = ErrorCode.COMMON_INTERNAL_ERROR;
+      if (error instanceof CodedError) {
+        errorCode = error.code;
+      }
+    }
+    try {
+      await this.logs.insert({
+        userId,
+        tripId,
+        query: query.slice(0, 255),
+        provider: plan?.provider || '',
+        model: plan?.model || '',
+        status,
+        errorCode,
+        durationMs: Date.now() - startedAt,
+      });
+    } catch (err) {
+      this.logger.error(`failed to write generation log: ${String(err)}`);
+    }
+  }
+
+  private invalid({ field, rule }: { field: string; rule: string }): CodedError {
+    return new CodedError({
+      code: ErrorCode.COMMON_VALIDATION_FAILED,
+      data: { errors: [{ field, rule }] },
+    });
+  }
+}

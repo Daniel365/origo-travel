@@ -1,0 +1,16 @@
+{
+  "name": "@travel/redis",
+  "version": "0.0.1",
+  "description": "Redis client wrapper (keys prefixed tc:)",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "commonjs",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.lib.json"
+  },
+  "dependencies": {
+    "@travel/core": "workspace:*"
+  }
+}

@@ -1,0 +1,90 @@
+{
+  "name": "travel-companion-backend",
+  "version": "0.0.1",
+  "private": true,
+  "license": "UNLICENSED",
+  "scripts": {
+    "build:libs": "tsc -p libs/core/tsconfig.lib.json && tsc-alias -p libs/core/tsconfig.lib.json && tsc -p libs/redis/tsconfig.lib.json && tsc-alias -p libs/redis/tsconfig.lib.json && tsc -p libs/middleground/tsconfig.lib.json && tsc-alias -p libs/middleground/tsconfig.lib.json",
+    "build": "pnpm build:libs && nest build app && nest build console",
+    "dev:app": "pnpm build:libs && NODE_ENV=development nest start app --watch",
+    "dev:cs": "pnpm build:libs && NODE_ENV=development nest start console --watch",
+    "start:app": "node dist/apps/app/apps/app/src/main.js",
+    "start:cs": "node dist/apps/console/apps/console/src/main.js",
+    "lint": "eslint \"{apps,libs}/**/src/**/*.ts\" --fix",
+    "format": "prettier --write \"{apps,libs}/**/src/**/*.ts\"",
+    "test": "jest",
+    "db:init": "NODE_ENV=development ts-node -r tsconfig-paths/register --project tsconfig.json scripts/dbInit.ts"
+  },
+  "dependencies": {
+    "@fastify/cookie": "^11.0.2",
+    "@nestjs/common": "^11.1.6",
+    "@nestjs/config": "^4.0.2",
+    "@nestjs/core": "^11.1.6",
+    "@nestjs/jwt": "^11.0.0",
+    "@nestjs/platform-fastify": "^11.1.6",
+    "@nestjs/typeorm": "^11.0.0",
+    "@travel/core": "workspace:*",
+    "@travel/middleground": "workspace:*",
+    "@travel/redis": "workspace:*",
+    "bcryptjs": "^3.0.2",
+    "class-transformer": "^0.5.1",
+    "class-validator": "^0.14.2",
+    "fastify": "^5.12.8",
+    "ioredis": "^5.8.0",
+    "pg": "^8.16.3",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "typeorm": "^0.3.27"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.38.0",
+    "@nestjs/cli": "^11.0.10",
+    "@nestjs/schematics": "^11.0.9",
+    "@nestjs/testing": "^11.1.6",
+    "@types/jest": "^30.0.0",
+    "@types/node": "^22.18.0",
+    "eslint": "^9.38.0",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-prettier": "^5.5.4",
+    "globals": "^16.4.0",
+    "jest": "^30.2.0",
+    "prettier": "^3.6.2",
+    "ts-jest": "^29.4.5",
+    "ts-node": "^10.9.2",
+    "tsc-alias": "^1.8.16",
+    "tsconfig-paths": "^4.2.0",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.46.2"
+  },
+  "jest": {
+    "rootDir": ".",
+    "roots": [
+      "<rootDir>/libs",
+      "<rootDir>/apps"
+    ],
+    "moduleFileExtensions": [
+      "js",
+      "json",
+      "ts"
+    ],
+    "testRegex": ".*\\.spec\\.ts$",
+    "transform": {
+      "^.+\\.ts$": [
+        "ts-jest",
+        {
+          "tsconfig": "<rootDir>/tsconfig.json"
+        }
+      ]
+    },
+    "testEnvironment": "node",
+    "modulePathIgnorePatterns": [
+      "<rootDir>/dist",
+      "<rootDir>/libs/.*/dist"
+    ],
+    "moduleNameMapper": {
+      "^@travel/core(|/.*)$": "<rootDir>/libs/core/src$1",
+      "^@travel/redis(|/.*)$": "<rootDir>/libs/redis/src$1",
+      "^@travel/middleground(|/.*)$": "<rootDir>/libs/middleground/src$1"
+    }
+  }
+}

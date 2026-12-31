@@ -1,0 +1,13 @@
+{
+  "name": "@travel/core",
+  "version": "0.0.1",
+  "description": "Shared enums, error codes, types and the itinerary engine",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "commonjs",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.lib.json"
+  }
+}

@@ -1,0 +1,29 @@
+# 依赖与构建产物（各子项目也有各自的 .gitignore）
+node_modules/
+.next/
+out/
+dist/
+libs/*/dist/
+coverage/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+venv/
+.venv/
+*.tsbuildinfo
+
+# 临时 / 演示 / 凭据
+.DS_Store
+.env
+.env.*
+!.env.example
+*.pem
+*.pid
+logs/
+demo/
+.backup/
+.screenshots/
+.trae-html-share-packages/
+.workbuddy/
+.kiro/

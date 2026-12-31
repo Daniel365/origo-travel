@@ -1,0 +1,50 @@
+# meta-travel 工作区
+
+按 `shen-quan` 的方式组织的四子项目工作区：根目录只放编排资产，业务代码分在四个子项目（同一 Git 仓库 `Daniel365/meta-travel`），端口与 `shen-quan` 同角色完全对齐。
+
+## 目录与端口
+
+| 子项目 | 职责 | 启动命令 | 端口 | 对应 shen-quan |
+|---|---|---|---|---|
+| `meta-travel-backend` | NestJS 11 + Fastify（apps/console + apps/app） | `npm run dev:backend-console` / `npm run dev:backend-app` | 3000 / 3001 | `backend:console` / `backend:mp` |
+| `meta-travel-agent` | FastAPI 行程生成服务 | `npm run dev:agent-api` | 3100 | `agent:api` |
+| `meta-travel-console` | Next.js 16 运营管理端 | `npm run dev:console` | 5173 | `console` |
+| `meta-travel-app` | uni-app 3 C 端 H5 | `npm run dev:app` | 5174 | `app` |
+
+访问地址：管理端 `http://localhost:5173`，C 端 H5 `http://localhost:5174`，管理端 API `http://localhost:3000`，用户端 API `http://localhost:3001`，Agent `http://localhost:3100`。
+
+> 两套工作区端口相同，不能同时运行；启动前用 `npm run stop:dry` 看占用。
+
+## 常用命令（零依赖，Node >= 22.12）
+
+```bash
+npm run dev:list          # 列出所有任务、分组、端口、别名
+npm run dev               # 启动 core（全部 5 个任务）
+npm run dev backend app   # 只起指定任务/分组，等价于 node scripts/dev.mjs backend app
+npm run dev:backend       # 只起后端两个应用
+npm run dev:frontend      # 只起管理端 + 用户端
+
+npm run stop:dry          # 只检查 5 个端口占用，标出非本工作区进程
+npm run stop              # 按端口中断全部（含孤儿进程）
+npm run stop app          # 只停用户端
+
+npm run build             # 默认 core 组构建
+npm run build:all         # 全部构建
+npm run check             # 只读静态检查（type-check / lint）
+npm run check:fix         # 含会改文件的检查步骤
+npm run status            # 工作区 git 状态 + 四个子项目脏文件数
+npm run install:all       # 四个子仓库依次安装依赖
+```
+
+任务 id 规则与 `shen-quan` 一致：同仓库多应用用 `<仓库>:<应用>`，单应用仓库用短名；`npm script` 中冒号换成连字符（`dev:backend-console` = `dev.mjs backend:console`）。别名：`api`/`cs`→`backend:console`，`mp`→`backend:app`，`agent`→`agent:api`，`admin`→`console`，`h5`/`web`→`app`。
+
+## 端口与配置的唯一事实源
+
+`scripts/lib/projects.mjs` 定义目录、dev/build script、端口、分组、检查目标；`dev.mjs` / `stop.mjs` / `build.mjs` / `check.mjs` / `install.mjs` / `status.mjs` 全部从此读取。改端口时同步：
+
+- `meta-travel-backend`: `apps/console/src/main.ts`、`apps/app/src/main.ts`、`.env.development`、`.env.example`、`libs/middleground/src/agent/agentClient.ts` → `pnpm build` 重建 `dist`
+- `meta-travel-agent`: `app/config.py`、`.env.development`、`.env.example`、`Dockerfile`、`docker-compose.yml`
+- `meta-travel-console`: `package.json`、`next.config.ts`、`Dockerfile`
+- `meta-travel-app`: `.env.development`、`vite.config.ts`、`README.md`
+
+详见 [AGENTS.md](AGENTS.md) 与 [.agents/skills/meta-travel-orchestrator/SKILL.md](.agents/skills/meta-travel-orchestrator/SKILL.md)。

@@ -1,0 +1,17 @@
+{
+  "name": "@travel/middleground",
+  "version": "0.0.1",
+  "description": "Integrations (agent gateway, signing)",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "commonjs",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.lib.json"
+  },
+  "dependencies": {
+    "@travel/core": "workspace:*",
+    "@travel/redis": "workspace:*"
+  }
+}

@@ -1,0 +1,63 @@
+import { createAlova } from "alova";
+import fetchAdapter from "alova/fetch";
+import { ApiError } from "./apiError";
+import { authEvents } from "./authEvents";
+
+interface RawEnvelope {
+  success?: unknown;
+  code?: unknown;
+  data?: unknown;
+  statusCode?: unknown;
+}
+
+class EnvelopeReader {
+  static async read({ response }: { response: Response }): Promise<RawEnvelope> {
+    try {
+      const body: unknown = await response.json();
+      if (body && typeof body === "object") {
+        return body;
+      }
+      return {};
+    } catch {
+      return {};
+    }
+  }
+
+  static fail({ response, body }: { response: Response; body: RawEnvelope }): ApiError {
+    let code = "UNKNOWN";
+    if (typeof body.code === "string") {
+      code = body.code;
+    }
+    let statusCode = response.status;
+    if (typeof body.statusCode === "number") {
+      statusCode = body.statusCode;
+    }
+    return new ApiError({ code, statusCode, data: body.data });
+  }
+}
+
+// 请求走 Next rewrites 代理到 console API，cookie 同域下发。管理端数据要实时，关闭 GET 缓存。
+export const alovaInstance = createAlova({
+  baseURL: "/api/v1",
+  requestAdapter: fetchAdapter(),
+  cacheFor: null,
+  beforeRequest: (method) => {
+    method.config.credentials = "same-origin";
+  },
+  responded: {
+    onSuccess: async (response, method) => {
+      const body = await EnvelopeReader.read({ response });
+      if (!response.ok || body.success !== true) {
+        const error = EnvelopeReader.fail({ response, body });
+        if (error.unauthorized && !method.url.endsWith("/auth/login")) {
+          authEvents.emitUnauthorized();
+        }
+        throw error;
+      }
+      return body.data;
+    },
+    onError: (error: unknown) => {
+      throw ApiError.from({ error });
+    },
+  },
+});

@@ -1,0 +1,28 @@
+# 前端镜像在容器内重新安装依赖、重新构建，本地产物一律不进上下文
+
+node_modules
+.next
+out
+dist
+build
+
+# 版本库与本地工具
+.git
+.gitignore
+.vscode
+.agents
+.workbuddy
+
+# 文档
+*.md
+
+# 日志与环境
+logs
+*.log
+.env.local
+.env.development
+.env.test
+
+# Docker 自身
+Dockerfile
+.dockerignore

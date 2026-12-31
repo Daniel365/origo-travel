@@ -2,7 +2,7 @@
 
 ## Scope
 
-TravelJ 用户端，基于 uni-app、Vue 3 和 Wot UI（从 wot-starter v2 起步）。优先做最小改动，保持现有页面、路由、组件和构建行为稳定。
+沅弈游（MetaTravel） 用户端，基于 uni-app、Vue 3 和 Wot UI（从 wot-starter v2 起步）。优先做最小改动，保持现有页面、路由、组件和构建行为稳定。
 
 ## Architecture
 

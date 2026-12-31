@@ -24,6 +24,7 @@ logs/
 demo/
 .backup/
 .screenshots/
+.figma/
 .trae-html-share-packages/
 .workbuddy/
 .kiro/

@@ -2,7 +2,7 @@
   "name": "meta-travel-workspace",
   "version": "1.0.0",
   "private": true,
-  "description": "TravelJ 四端工作区统一入口：一键启动、构建、检查、状态总览（端口对齐 shen-quan）",
+  "description": "沅弈游（MetaTravel）四端工作区统一入口：一键启动、构建、检查、状态总览（端口对齐 shen-quan）",
   "type": "module",
   "engines": {
     "node": ">=22.12.0"
@@ -55,7 +55,7 @@
     "status": "node scripts/status.mjs"
   },
   "keywords": [
-    "travelj",
+    "metatravel",
     "meta-travel",
     "workspace",
     "orchestrator"

@@ -1,7 +1,7 @@
 {
   "globalStyle": {
     "navigationStyle": "custom",
-    "navigationBarTitleText": "TravelJ",
+    "navigationBarTitleText": "沅弈游",
     "navigationBarBackgroundColor": "@navBgColor",
     "navigationBarTextStyle": "@navTxtStyle",
     "backgroundColor": "@bgColor",

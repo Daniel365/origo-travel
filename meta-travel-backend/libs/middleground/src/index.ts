@@ -17,3 +17,5 @@ export * from './crud/baseCrud.service';
 export * from './crud/pageQuery.dto';
 export * from './destination/destinationCache.service';
 export * from './membership';
+export * from './siteConfig/siteConfig.dto';
+export * from './siteConfig/siteConfig.service';

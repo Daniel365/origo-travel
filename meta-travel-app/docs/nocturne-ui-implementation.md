@@ -1,4 +1,4 @@
-# TravelJ 客户端 · Nocturne 夜航 UI 改造说明
+# 沅弈游（MetaTravel） 客户端 · Nocturne 夜航 UI 改造说明
 
 > 适用仓库：`travel-companion-app`（uni-app · Vue 3.4 · TypeScript 5.5 · Pinia 2 · Wot UI 2 · UnoCSS）  
 > 设计依据：[Nocturne UI 规范](../../docs/design/nocturne-ui-standard.md) · [Nocturne 组件规范](../../docs/design/nocturne-component-standard.md) · [全量页面地图](../../docs/design/nocturne-full-pages.md)  
@@ -59,8 +59,8 @@
 
 | 文件 | 行为 |
 |---|---|
-| `src/components/NcHero.vue` | 深色摄影舞台：真实照片 + 暗 scrim + 暖橙/湖蓝柔光 + 细环 + Playfair 水印；`size: home | page | detail`；`back` 返回圆钮，`rightIcon` 右上操作；`brand` 显示 TravelJ 标识；默认插槽承载标题之下的内容。 |
-| `src/components/NcBrand.vue` | TravelJ. 字标 + 下弧笑线 + `The art of wandering` tagline；深场白字 / 白底墨字。 |
+| `src/components/NcHero.vue` | 深色摄影舞台：真实照片 + 暗 scrim + 暖橙/湖蓝柔光 + 细环 + Playfair 水印；`size: home | page | detail`；`back` 返回圆钮，`rightIcon` 右上操作；`brand` 显示 沅弈游（MetaTravel） 标识；默认插槽承载标题之下的内容。 |
+| `src/components/NcBrand.vue` | 沅弈游（MetaTravel）. 字标 + 下弧笑线 + `The art of wandering` tagline；深场白字 / 白底墨字。 |
 | `src/components/NcButton.vue` | 封装 `wd-button`，保留 Wot 的 loading/disabled/事件；`primary` 墨渐变胶囊、`secondary` 白底发丝线、`ghost` 深场玻璃、`text` 纯文字、`danger` 只用于破坏性确认。 |
 | `src/components/NcSheet.vue` | 封装 `wd-popup` 底部面板：抓握条 + eyebrow + 衬线标题 + 说明 + 关闭圆钮；用于首页偏好、行程优化/导出。 |
 | `src/components/NcEmpty.vue` | 空/错/未登录状态：衬线标题 + 说明 + 1 主 1 次动作；`dark` 变体用于深场空卡。 |

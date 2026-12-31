@@ -16,6 +16,9 @@ import {
   MembershipPlan,
   MembershipPlanService,
   PasswordService,
+  SiteConfig,
+  SiteConfigService,
+  SiteConfigTranslation,
   Trip,
   UserBenefitSelection,
 } from '@travel/middleground';
@@ -26,6 +29,7 @@ import { ActiveUserGuard } from './common/activeUser.guard';
 import { DestinationsController } from './destinations/destinations.controller';
 import { MembershipController } from './membership/membership.controller';
 import { MembershipService } from './membership/membership.service';
+import { SiteConfigController } from './siteConfig/siteConfig.controller';
 import { QuotaService } from './trips/quota.service';
 import { TripsController } from './trips/trips.controller';
 import { TripsService } from './trips/trips.service';
@@ -42,10 +46,18 @@ import { TripsService } from './trips/trips.service';
       MembershipPlan,
       MembershipBenefit,
       UserBenefitSelection,
+      SiteConfig,
+      SiteConfigTranslation,
     ]),
     RedisModule.forRoot(),
   ],
-  controllers: [AuthController, DestinationsController, TripsController, MembershipController],
+  controllers: [
+    AuthController,
+    DestinationsController,
+    TripsController,
+    MembershipController,
+    SiteConfigController,
+  ],
   providers: [
     AuthService,
     TripsService,
@@ -54,6 +66,7 @@ import { TripsService } from './trips/trips.service';
     MembershipPlanService,
     AgentClient,
     DestinationCacheService,
+    SiteConfigService,
     PasswordService,
     AttemptLimiter,
     { provide: ItineraryEngine, useValue: new ItineraryEngine() },

@@ -1,4 +1,4 @@
-import { FileText, Gem, LayoutDashboard, MapPinned, Route, Users, type LucideIcon } from "lucide-react";
+import { FileText, Gem, LayoutDashboard, MapPinned, Route, Settings2, Users, type LucideIcon } from "lucide-react";
 
 export interface NavItem {
   href: string;
@@ -14,4 +14,5 @@ export const navItems: readonly NavItem[] = [
   { href: "/membership", labelKey: "nav.membership", icon: Gem, exact: false },
   { href: "/trips", labelKey: "nav.trips", icon: Route, exact: false },
   { href: "/logs", labelKey: "nav.logs", icon: FileText, exact: false },
+  { href: "/site-config", labelKey: "nav.siteConfig", icon: Settings2, exact: true },
 ];

@@ -1,4 +1,4 @@
-# TravelJ App
+# 沅弈游（MetaTravel） App
 
 全链路 AI 旅行落地管家的用户端（H5 / 微信小程序 / App），基于 [wot-starter v2](https://starter.wot-ui.cn/guide/installation.html)：uni-app + Vue 3 + Wot UI。
 

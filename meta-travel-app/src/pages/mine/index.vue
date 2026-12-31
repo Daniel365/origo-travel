@@ -2,6 +2,7 @@
 import type { TripSummary } from '@/api/types'
 import { tripApi } from '@/api'
 import { LanguageEnum } from '@/locales/languageEnum'
+import { useSiteConfigStore } from '@/store/siteConfigStore'
 
 definePage({
   name: 'mine',
@@ -10,6 +11,7 @@ definePage({
 
 const router = useRouter()
 const user = useUserStore()
+const siteConfig = useSiteConfigStore()
 const dialog = useGlobalDialog()
 
 const trips = ref<TripSummary[]>([])
@@ -32,7 +34,7 @@ const current = computed<TripSummary | null>(() => {
 })
 
 const avatarText = computed(() => {
-  const name = user.profile?.nickname || 'TravelJ'
+  const name = user.profile?.nickname || siteConfig.brandTitle
   return name.slice(0, 1).toUpperCase()
 })
 

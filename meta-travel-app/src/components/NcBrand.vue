@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+import { localeManager } from '@/locales'
+import { useSiteConfigStore } from '@/store/siteConfigStore'
+
 withDefaults(defineProps<{
   tagline?: boolean
   dark?: boolean
@@ -6,15 +10,21 @@ withDefaults(defineProps<{
   tagline: true,
   dark: false,
 })
+
+const siteConfig = useSiteConfigStore()
+const word = computed(() => localeManager.current === 'en'
+  ? siteConfig.brandEn
+  : siteConfig.brandTitle)
+const taglineText = computed(() => siteConfig.brandSlogan)
 </script>
 
 <template>
   <view class="nc-brand" :class="{ 'nc-brand--dark': dark }">
     <view class="nc-brand__word-wrap">
-      <text class="nc-brand__word">TravelJ<text class="nc-brand__dot">.</text></text>
+      <text class="nc-brand__word" :class="{ 'nc-brand__word--cjk': !siteConfig.isEnglish }">{{ word }}<text v-if="siteConfig.isEnglish" class="nc-brand__dot">.</text></text>
       <view class="nc-brand__smile" />
     </view>
-    <text v-if="tagline" class="nc-brand__tagline">The art of wandering</text>
+    <text v-if="tagline && taglineText" class="nc-brand__tagline">{{ taglineText }}</text>
   </view>
 </template>
 
@@ -41,6 +51,12 @@ withDefaults(defineProps<{
     line-height: 1;
     letter-spacing: -0.6px;
     color: currentColor;
+
+    &--cjk {
+      font-family: var(--nc-font-serif);
+      font-size: 20px;
+      letter-spacing: 1px;
+    }
   }
 
   &__dot { color: currentColor; }

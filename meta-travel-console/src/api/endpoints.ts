@@ -31,4 +31,6 @@ export const endpoints: readonly EndpointDef[] = [
   { resource: "membership", action: "removeBenefit", method: "DELETE", path: "/membership/benefits/:id" },
   { resource: "trips", action: "list", method: "GET", path: "/trips" },
   { resource: "generationLogs", action: "list", method: "GET", path: "/generationLogs" },
+  { resource: "siteConfig", action: "get", method: "GET", path: "/site-config" },
+  { resource: "siteConfig", action: "save", method: "PUT", path: "/site-config" },
 ];

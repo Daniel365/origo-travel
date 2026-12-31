@@ -5,7 +5,7 @@ export default defineUniPages({
   globalStyle: {
     // 标题走页面内的 AppNavbar（i18n），原生导航栏统一关闭
     navigationStyle: 'custom',
-    navigationBarTitleText: 'TravelJ',
+    navigationBarTitleText: '沅弈游',
     navigationBarBackgroundColor: '@navBgColor',
     navigationBarTextStyle: '@navTxtStyle',
     backgroundColor: '@bgColor',

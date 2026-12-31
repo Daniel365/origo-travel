@@ -10,7 +10,7 @@
 import { defineManifestConfig } from '@uni-helper/vite-plugin-uni-manifest'
 
 export default defineManifestConfig({
-  'name': 'TravelJ',
+  'name': '沅弈游',
   // DCloud appid：云打包前在 HBuilderX / DCloud 后台生成后填入
   'appid': '',
   'description': '全链路 AI 旅行落地管家',

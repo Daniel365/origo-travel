@@ -1,4 +1,4 @@
-import type { AuthSession, DestinationBrief, MembershipCatalog, MembershipOverview, OptimizeAction, Paginated, Prefs, Trip, TripSummary, UserProfile } from './types'
+import type { AuthSession, DestinationBrief, MembershipCatalog, MembershipOverview, OptimizeAction, Paginated, Prefs, SiteConfig, Trip, TripSummary, UserProfile } from './types'
 import { alovaInstance } from './core/instance'
 
 export { ApiError, errorText } from './core/handlers'
@@ -35,6 +35,10 @@ export const membershipApi = {
 
 export const destinationApi = {
   list: () => alovaInstance.Get<DestinationBrief[]>('/destinations', { meta: { silent: true } }),
+}
+
+export const siteConfigApi = {
+  get: () => alovaInstance.Get<SiteConfig>('/site-config', { meta: { public: true, silent: true } }),
 }
 
 export const tripApi = {

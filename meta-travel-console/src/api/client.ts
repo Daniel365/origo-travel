@@ -16,6 +16,7 @@ import type {
 } from "@/types/console";
 import type { Destination, DestinationInput } from "@/types/destination";
 import type { AccountStatus, UserPlan } from "@/types/enums";
+import type { SiteConfig, SiteConfigInput } from "@/types/siteConfig";
 
 type QueryValue = string | number | undefined;
 
@@ -194,6 +195,18 @@ class GenerationLogsApi extends ListResource<GenerationLog> {
   protected readonly resource = "generationLogs";
 }
 
+class SiteConfigApi extends BaseResource {
+  protected readonly resource = "siteConfig";
+
+  get(): Promise<SiteConfig> {
+    return this.call<SiteConfig>({ action: "get" });
+  }
+
+  save({ body }: { body: SiteConfigInput }): Promise<SiteConfig> {
+    return this.call<SiteConfig>({ action: "save", body });
+  }
+}
+
 export const api = {
   auth: new AuthApi(),
   dashboard: new DashboardApi(),
@@ -202,6 +215,7 @@ export const api = {
   membership: new MembershipApi(),
   trips: new TripsApi(),
   generationLogs: new GenerationLogsApi(),
+  siteConfig: new SiteConfigApi(),
 };
 
 export type { ListResource };

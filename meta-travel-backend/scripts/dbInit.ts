@@ -15,6 +15,8 @@ import {
   MembershipBenefit,
   MembershipPlan,
   PasswordService,
+  SiteConfig,
+  SiteConfigTranslation,
 } from '@travel/middleground';
 import { existsSync, readFileSync } from 'fs';
 import { join } from 'path';
@@ -36,6 +38,7 @@ async function main() {
     await seedAdmin({ dataSource });
     await seedDestination({ dataSource });
     await seedMembership({ dataSource });
+    await seedSiteConfig({ dataSource });
   } finally {
     await dataSource.destroy();
   }
@@ -118,6 +121,39 @@ async function seedMembership({ dataSource }: { dataSource: DataSource }) {
     seeded += 1;
   }
   console.log(`membership benefits seeded: ${seeded}, skipped: ${DEFAULT_MEMBERSHIP_BENEFITS.length - seeded}`);
+}
+
+async function seedSiteConfig({ dataSource }: { dataSource: DataSource }) {
+  const configs = dataSource.getRepository(SiteConfig);
+  if (await configs.existsBy({ code: 'main' })) {
+    console.log('site config already exists');
+    return;
+  }
+  const config = await configs.save(
+    configs.create({
+      code: 'main',
+      nameEn: 'MetaTravel',
+      showPlatforms: ['app', 'console'],
+    }),
+  );
+  const translations = dataSource.getRepository(SiteConfigTranslation);
+  const rows: Array<{ language: string; title: string }> = [
+    { language: 'zh-Hans', title: '沅弈游' },
+    { language: 'zh-Hant', title: '沅弈遊' },
+    { language: 'en', title: 'MetaTravel' },
+  ];
+  for (const row of rows) {
+    await translations.save(
+      translations.create({
+        siteConfigId: config.id,
+        language: row.language as SiteConfigTranslation['language'],
+        title: row.title,
+        slogan: 'The art of wandering',
+        footerCopyright: '',
+      }),
+    );
+  }
+  console.log('site config seeded: 沅弈游 / MetaTravel');
 }
 
 void main().catch((err) => {

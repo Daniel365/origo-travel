@@ -1,4 +1,4 @@
-# TravelJ · 会员与可定制权益（实现基线）
+# 沅弈游（MetaTravel） · 会员与可定制权益（实现基线）
 
 > 状态：已确认方案，可直接实现  
 > 范围：`travel-companion-backend`、`travel-companion-app`、`travel-companion-console`  

@@ -1,5 +1,7 @@
 # meta-travel 工作区
 
+> 品牌：中文 **沅弈游**，英文 **MetaTravel**（Nocturne 夜航视觉体系）。
+
 按 `shen-quan` 的方式组织的四子项目工作区：根目录只放编排资产，业务代码分在四个子项目（同一 Git 仓库 `Daniel365/meta-travel`），端口与 `shen-quan` 同角色完全对齐。
 
 ## 目录与端口
@@ -48,3 +50,12 @@ npm run install:all       # 四个子仓库依次安装依赖
 - `meta-travel-app`: `.env.development`、`vite.config.ts`、`README.md`
 
 详见 [AGENTS.md](AGENTS.md) 与 [.agents/skills/meta-travel-orchestrator/SKILL.md](.agents/skills/meta-travel-orchestrator/SKILL.md)。
+
+## 品牌与站点配置（site_config）
+
+参照 `shen-quan` 的 `site_config` 机制，品牌名、标语、版权、Logo/Icon 与可见平台统一由后端数据库管理，不在各端硬编码：
+
+- **唯一事实源**：`meta-travel-backend` 的 `site_config` + `site_config_translation` 表（`libs/middleground/src/entities/siteConfig.entity.ts`，`scripts/dbInit.ts` 幂等 seed 沅弈游 / 沅弈遊 / MetaTravel）。
+- **读取接口**：用户端 `GET /api/v1/site-config?platform=app`、管理端 `GET /api/v1/site-config`（`@Public()` + Redis 缓存 300s）；管理端 `PUT /api/v1/site-config` 保存后立即清缓存。
+- **管理页面**：管理端 `/site-config`（三语标题/标语/版权、Logo/Icon、平台勾选）。
+- **客户端兜底**：`meta-travel-app/src/store/siteConfigStore.ts` 与 `meta-travel-console/src/i18n/zhCN.ts` 均内置同值默认配置，接口不可用时仍显示 沅弈游 / MetaTravel，不出现空白或回退旧名。

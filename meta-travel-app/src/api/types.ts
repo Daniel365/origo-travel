@@ -207,3 +207,20 @@ export interface MembershipCatalog {
   plans: MembershipPlanView[]
   benefits: MembershipBenefitView[]
 }
+export interface SiteConfigTranslation {
+  title: string
+  slogan: string
+  footerCopyright: string
+}
+
+export interface SiteConfig {
+  id: string
+  code: string
+  nameEn: string
+  logoUrl: string | null
+  iconUrl: string | null
+  showPlatforms: string[]
+  extra: Record<string, unknown>
+  translations: Record<'zh-Hans' | 'zh-Hant' | 'en', SiteConfigTranslation>
+  updatedAt: string
+}

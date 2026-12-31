@@ -1,6 +1,6 @@
-# TravelJ · Nocturne 全量页面与状态地图（demo-v3）
+# 沅弈游（MetaTravel） · Nocturne 全量页面与状态地图（demo-v3）
 
-> 对应 Figma 文件：[Untitled — TravelJ](https://www.figma.com/design/E8EMtRahbmlcvnlyKZSG84/Untitled)（fileKey `E8EMtRahbmlcvnlyKZSG84`，Page 1）。
+> 对应 Figma 文件：[Untitled — 沅弈游（MetaTravel）](https://www.figma.com/design/E8EMtRahbmlcvnlyKZSG84/Untitled)（fileKey `E8EMtRahbmlcvnlyKZSG84`，Page 1）。
 > 本文件把 `demo-v3` 的交互流程拆成可交付的画板，并标记各状态对应的 Figma 节点，供设计与前端实现对照。
 > 视觉与令牌依据：[Nocturne UI 规范](nocturne-ui-standard.md) · [Nocturne 组件规范](nocturne-component-standard.md)。
 
@@ -150,4 +150,4 @@ python3 /Users/daniel/.dsh/skills/two-color-design-system/scripts/palette.py gen
 python3 /Users/daniel/.dsh/skills/two-color-design-system/scripts/palette.py validate --seed "#111111" "#FFFFFF"
 ```
 
-> 目录中的 `references/nocturne-example.md` 就是 TravelJ Nocturne 这套墨白 + 单一 Warn 的实例化记录，可作为下一次配色的参照。
+> 目录中的 `references/nocturne-example.md` 就是 沅弈游（MetaTravel）Nocturne 这套墨白 + 单一 Warn 的实例化记录，可作为下一次配色的参照。

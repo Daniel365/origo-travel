@@ -6,6 +6,7 @@
 export {}
 declare global {
   const CommonUtil: typeof import('@wot-ui/ui')['CommonUtil']
+  const DEFAULT_SITE_CONFIG: typeof import('./store/siteConfigStore')['DEFAULT_SITE_CONFIG']
   const EffectScope: typeof import('vue')['EffectScope']
   const acceptHMRUpdate: typeof import('pinia')['acceptHMRUpdate']
   const addDays: typeof import('./utils/format')['addDays']
@@ -289,6 +290,7 @@ declare global {
   const useScrollLock: typeof import('@vueuse/core')['useScrollLock']
   const useSessionStorage: typeof import('@vueuse/core')['useSessionStorage']
   const useShare: typeof import('@vueuse/core')['useShare']
+  const useSiteConfigStore: typeof import('./store/siteConfigStore')['useSiteConfigStore']
   const useSlots: typeof import('vue')['useSlots']
   const useSorted: typeof import('@vueuse/core')['useSorted']
   const useSpeechRecognition: typeof import('@vueuse/core')['useSpeechRecognition']
@@ -363,6 +365,7 @@ declare module 'vue' {
   interface GlobalComponents {}
   interface ComponentCustomProperties {
     readonly CommonUtil: UnwrapRef<typeof import('@wot-ui/ui')['CommonUtil']>
+    readonly DEFAULT_SITE_CONFIG: UnwrapRef<typeof import('./store/siteConfigStore')['DEFAULT_SITE_CONFIG']>
     readonly EffectScope: UnwrapRef<typeof import('vue')['EffectScope']>
     readonly acceptHMRUpdate: UnwrapRef<typeof import('pinia')['acceptHMRUpdate']>
     readonly addDays: UnwrapRef<typeof import('./utils/format')['addDays']>
@@ -646,6 +649,7 @@ declare module 'vue' {
     readonly useScrollLock: UnwrapRef<typeof import('@vueuse/core')['useScrollLock']>
     readonly useSessionStorage: UnwrapRef<typeof import('@vueuse/core')['useSessionStorage']>
     readonly useShare: UnwrapRef<typeof import('@vueuse/core')['useShare']>
+    readonly useSiteConfigStore: UnwrapRef<typeof import('./store/siteConfigStore')['useSiteConfigStore']>
     readonly useSlots: UnwrapRef<typeof import('vue')['useSlots']>
     readonly useSorted: UnwrapRef<typeof import('@vueuse/core')['useSorted']>
     readonly useSpeechRecognition: UnwrapRef<typeof import('@vueuse/core')['useSpeechRecognition']>

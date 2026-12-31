@@ -16,6 +16,9 @@ import {
   MembershipPlan,
   MembershipPlanService,
   PasswordService,
+  SiteConfig,
+  SiteConfigService,
+  SiteConfigTranslation,
   Trip,
   UserBenefitSelection,
 } from '@travel/middleground';
@@ -27,6 +30,7 @@ import { DestinationsController } from './destinations/destinations.controller';
 import { DestinationsService } from './destinations/destinations.service';
 import { MembershipController } from './membership/membership.controller';
 import { MembershipService } from './membership/membership.service';
+import { SiteConfigController } from './siteConfig/siteConfig.controller';
 import { UsersController } from './users/users.controller';
 import { UsersService } from './users/users.service';
 
@@ -43,6 +47,8 @@ import { UsersService } from './users/users.service';
       MembershipPlan,
       MembershipBenefit,
       UserBenefitSelection,
+      SiteConfig,
+      SiteConfigTranslation,
     ]),
     RedisModule.forRoot(),
   ],
@@ -52,6 +58,7 @@ import { UsersService } from './users/users.service';
     UsersController,
     ActivityController,
     MembershipController,
+    SiteConfigController,
   ],
   providers: [
     DestinationsService,
@@ -59,6 +66,7 @@ import { UsersService } from './users/users.service';
     MembershipService,
     MembershipPlanService,
     DestinationCacheService,
+    SiteConfigService,
     PasswordService,
     AuthCookieService,
     AttemptLimiter,

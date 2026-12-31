@@ -1,9 +1,9 @@
 export const zhCN = {
   app: {
-    title: "TravelJ Console",
-    description: "TravelJ 旅行规划管理后台",
-    brand: "TravelJ Console",
-    brandShort: "TJ",
+    title: "MetaTravel Console",
+    description: "沅弈游（MetaTravel）旅行规划管理后台",
+    brand: "MetaTravel Console",
+    brandShort: "MT",
   },
   nav: {
     dashboard: "概览",
@@ -12,6 +12,7 @@ export const zhCN = {
     membership: "会员配置",
     trips: "行程",
     logs: "生成日志",
+    siteConfig: "站点配置",
     logout: "退出登录",
   },
   common: {
@@ -46,7 +47,7 @@ export const zhCN = {
   },
   auth: {
     title: "管理员登录",
-    subtitle: "登录 TravelJ 管理后台",
+    subtitle: "登录沅弈游管理后台",
     username: "用户名",
     password: "密码",
     submit: "登录",
@@ -64,6 +65,21 @@ export const zhCN = {
       failedToday: "今日生成失败",
       destinations: "目的地数量",
     },
+  },
+  siteConfig: {
+    title: "站点配置",
+    subtitle: "统一管理品牌名称、标语与展示平台，保存后同步到用户端",
+    nameEn: "英文品牌名",
+    logoUrl: "Logo 地址（可选）",
+    iconUrl: "图标地址（可选）",
+    platforms: "展示平台",
+    translations: "多语言品牌文案",
+    titleLabel: "品牌名称",
+    sloganLabel: "品牌标语",
+    footerLabel: "页脚版权",
+    saved: "站点配置已保存",
+    loading: "加载站点配置…",
+    save: "保存配置",
   },
   destinations: {
     title: "目的地知识库",

@@ -2,6 +2,7 @@ import { createSSRApp } from 'vue'
 import App from './App.vue'
 import { localeManager } from './locales'
 import router from './router'
+import { useSiteConfigStore } from './store/siteConfigStore'
 import 'uno.css'
 
 const pinia = createPinia()
@@ -12,6 +13,7 @@ export function createApp() {
   app.use(router)
   app.use(pinia)
   localeManager.setup(app)
+  void useSiteConfigStore().load()
   return {
     app,
   }

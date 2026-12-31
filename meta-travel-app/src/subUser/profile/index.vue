@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Group, Level, Pace, Prefs } from '@/api/types'
 import { authApi } from '@/api'
+import { useSiteConfigStore } from '@/store/siteConfigStore'
 
 definePage({ name: 'profile' })
 
@@ -27,6 +28,7 @@ const LEVELS: { value: Level, labelKey: string }[] = [
 
 const router = useRouter()
 const user = useUserStore()
+const siteConfig = useSiteConfigStore()
 const toast = useGlobalToast()
 const dialog = useGlobalDialog()
 
@@ -36,7 +38,7 @@ const prefsForm = reactive<Prefs>({ ...DEFAULT_PREFS })
 const prefsSaving = ref(false)
 
 const avatarText = computed(() => {
-  const name = user.profile?.nickname || 'TravelJ'
+  const name = user.profile?.nickname || siteConfig.brandTitle
   return name.slice(0, 1).toUpperCase()
 })
 

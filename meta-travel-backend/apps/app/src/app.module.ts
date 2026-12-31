@@ -7,7 +7,12 @@ import {
   AgentClient,
   AiGenerationLog,
   AppUser,
+  Attraction,
   AttemptLimiter,
+  CircleComment,
+  CircleFavorite,
+  CircleLike,
+  CirclePost,
   DatabaseConfig,
   Destination,
   DestinationCacheService,
@@ -16,6 +21,8 @@ import {
   MembershipPlan,
   MembershipPlanService,
   PasswordService,
+  PromptTemplate,
+  RecommendedRoute,
   SiteConfig,
   SiteConfigService,
   SiteConfigTranslation,
@@ -25,7 +32,12 @@ import {
 import { RedisModule } from '@travel/redis';
 import { AuthController } from './auth/auth.controller';
 import { AuthService } from './auth/auth.service';
+import { CircleController } from './circle/circle.controller';
+import { CircleService } from './circle/circle.service';
+import { CircleUploadController } from './circle/circleUpload.controller';
 import { ActiveUserGuard } from './common/activeUser.guard';
+import { ContentController } from './content/content.controller';
+import { ContentService } from './content/content.service';
 import { DestinationsController } from './destinations/destinations.controller';
 import { MembershipController } from './membership/membership.controller';
 import { MembershipService } from './membership/membership.service';
@@ -42,6 +54,13 @@ import { TripsService } from './trips/trips.service';
       AppUser,
       Trip,
       Destination,
+      RecommendedRoute,
+      PromptTemplate,
+      Attraction,
+      CirclePost,
+      CircleComment,
+      CircleLike,
+      CircleFavorite,
       AiGenerationLog,
       MembershipPlan,
       MembershipBenefit,
@@ -54,6 +73,9 @@ import { TripsService } from './trips/trips.service';
   controllers: [
     AuthController,
     DestinationsController,
+    ContentController,
+    CircleController,
+    CircleUploadController,
     TripsController,
     MembershipController,
     SiteConfigController,
@@ -61,6 +83,8 @@ import { TripsService } from './trips/trips.service';
   providers: [
     AuthService,
     TripsService,
+    ContentService,
+    CircleService,
     QuotaService,
     MembershipService,
     MembershipPlanService,

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import type { DestinationBrief, Group, Level, Pace, Prefs, TripSummary } from '@/api/types'
-import { destinationApi, tripApi } from '@/api'
+import type { ContentRoute, DestinationBrief, Group, Level, Pace, Prefs, TripSummary } from '@/api/types'
+import { contentApi, destinationApi, tripApi } from '@/api'
 import { LanguageEnum } from '@/locales/languageEnum'
 
 definePage({
@@ -33,6 +33,7 @@ const showQuestions = ref(false)
 const focusComposer = ref(false)
 const prefs = reactive<Prefs>({ ...DEFAULT_PREFS })
 const destinations = ref<DestinationBrief[]>([])
+const routes = ref<ContentRoute[]>([])
 const generating = ref(false)
 const recent = ref<TripSummary | null>(null)
 
@@ -83,6 +84,11 @@ onShow(async () => {
   catch {
     // 列表只用于提示，失败不影响生成
   }
+  contentApi.routes().then((data) => {
+    routes.value = data
+  }).catch(() => {
+    // 推荐路线只用于灵感，失败不影响首页
+  })
 })
 
 function syncPrefs() {
@@ -166,6 +172,16 @@ function goMine() {
     router.push({ name: 'login' })
   }
 }
+
+function goDestination() {
+  router.push({ name: 'destination' })
+}
+
+function useRoute(route: ContentRoute) {
+  const days = route.days ? `${route.days}天` : ''
+  const place = route.cities?.length ? route.cities.join('+') : route.title
+  fillExample(`${days}${place}`)
+}
 </script>
 
 <template>
@@ -182,8 +198,12 @@ function goMine() {
         <image class="home__memory-img" src="/static/nocturne/batu.jpg" mode="aspectFill" />
         <view class="home__memory-shade" />
         <view class="home__memory-text">
-          <text class="home__memory-label">{{ i18nText('home.memoryLabel') }}</text>
-          <text class="home__memory-place">{{ i18nText('home.memoryPlace') }}</text>
+          <text class="home__memory-label">
+            {{ i18nText('home.memoryLabel') }}
+          </text>
+          <text class="home__memory-place">
+            {{ i18nText('home.memoryPlace') }}
+          </text>
         </view>
       </view>
     </nc-hero>
@@ -193,7 +213,9 @@ function goMine() {
         <view class="home__ai-badge">
           <wd-icon name="star" size="17px" />
         </view>
-        <text class="home__ai-label">{{ i18nText('home.aiLabel') }}</text>
+        <text class="home__ai-label">
+          {{ i18nText('home.aiLabel') }}
+        </text>
       </view>
       <textarea
         v-model="query"
@@ -226,42 +248,61 @@ function goMine() {
     <view class="nc-wrap">
       <view class="nc-section">
         <view class="nc-section__head">
-          <text class="nc-section__title">{{ i18nText('home.continue') }}</text>
+          <text class="nc-section__title">
+            {{ i18nText('home.continue') }}
+          </text>
           <view class="nc-link" @click="goTrips">
             <text>{{ i18nText('home.viewTrips') }}</text>
           </view>
         </view>
-        <view v-if="recent" class="home__recent" @click="openRecent">
-          <image class="home__recent-img" :src="tripCover(recent.destinationCode)" mode="aspectFill" />
-          <view class="home__recent-body">
-            <text class="home__recent-title">{{ recent.title }}</text>
-            <text class="home__recent-date">{{ tripDateRange(recent.startDate, recent.days) }}</text>
-            <view class="home__recent-pills">
-              <text class="home__recent-status">{{ tripStatusText(recent.startDate, recent.days) }}</text>
-              <text class="home__recent-budget">{{ i18nText('trips.budget', { amount: formatCny(recent.totalCny) }) }}</text>
+        <view v-if="recent" class="home__recent-link" @click="openRecent">
+          <text class="home__recent-link-label">
+            {{ i18nText('home.continue') }}
+          </text>
+          <text class="home__recent-link-title">
+            {{ recent.title }}
+          </text>
+          <wd-icon name="arrow-right" size="16px" />
+        </view>
+        <view v-else class="home__recent-link" @click="focusInput">
+          <text class="home__recent-link-label">
+            {{ i18nText('home.noTrip') }}
+          </text>
+          <text class="home__recent-link-title">
+            {{ i18nText('home.noTripHint') }}
+          </text>
+          <wd-icon name="arrow-right" size="16px" />
+        </view>
+      </view>
+
+      <view v-if="routes.length" class="nc-section">
+        <view class="nc-section__head">
+          <text class="nc-section__title">
+            {{ i18nText('content.routes') }}
+          </text>
+          <view class="nc-link" @click="goDestination">
+            <text>{{ i18nText('content.open') }}</text>
+          </view>
+        </view>
+        <scroll-view scroll-x class="home__pills" :show-scrollbar="false" enable-flex>
+          <view class="home__pills-track">
+            <view
+              v-for="route in routes"
+              :key="route.code"
+              class="home__pill"
+              @click="useRoute(route)"
+            >
+              <text>{{ route.title }} · {{ i18nText('content.days', { n: route.days }) }}</text>
             </view>
           </view>
-          <view class="home__round-arrow">
-            <wd-icon name="arrow-right" size="18px" />
-          </view>
-        </view>
-        <view v-else class="home__recent home__recent--empty" @click="focusInput">
-          <view class="home__recent-empty-icon">
-            <wd-icon name="compass" size="21px" />
-          </view>
-          <view class="home__recent-body">
-            <text class="home__recent-title">{{ i18nText('home.noTrip') }}</text>
-            <text class="home__recent-date">{{ i18nText('home.noTripHint') }}</text>
-          </view>
-          <view class="home__round-arrow home__round-arrow--light">
-            <wd-icon name="arrow-right" size="17px" />
-          </view>
-        </view>
+        </scroll-view>
       </view>
 
       <view class="nc-section">
         <view class="nc-section__head">
-          <text class="nc-section__title">{{ i18nText('home.inspirations') }}</text>
+          <text class="nc-section__title">
+            {{ i18nText('home.inspirations') }}
+          </text>
           <view class="nc-link" @click="fillExample(EXAMPLES[0])">
             <text>{{ i18nText('home.allInspirations') }}</text>
           </view>
@@ -279,6 +320,10 @@ function goMine() {
             </view>
           </view>
         </scroll-view>
+        <view class="home__more-link" @click="goDestination">
+          <text>{{ i18nText('content.prompts') }} · {{ i18nText('content.attractions') }}</text>
+          <wd-icon name="arrow-right" size="14px" />
+        </view>
       </view>
     </view>
 
@@ -292,11 +337,17 @@ function goMine() {
         >
           <image class="home__insp-img" :src="item.image" mode="aspectFill" />
           <view class="home__insp-shade" />
-          <text class="home__insp-badge">{{ i18nText('common.dayCount', { n: item.badge }) }}</text>
+          <text class="home__insp-badge">
+            {{ i18nText('common.dayCount', { n: item.badge }) }}
+          </text>
           <view class="home__insp-bottom">
             <view class="home__insp-texts">
-              <text class="home__insp-title">{{ i18nText(item.titleKey) }}</text>
-              <text class="home__insp-meta">{{ i18nText(item.metaKey) }}</text>
+              <text class="home__insp-title">
+                {{ i18nText(item.titleKey) }}
+              </text>
+              <text class="home__insp-meta">
+                {{ i18nText(item.metaKey) }}
+              </text>
             </view>
             <view class="home__insp-arrow">
               <wd-icon name="arrow-right" size="17px" />
@@ -323,7 +374,9 @@ function goMine() {
     >
       <view class="prefs">
         <view class="prefs__row">
-          <text class="prefs__label">{{ i18nText('questions.group') }}</text>
+          <text class="prefs__label">
+            {{ i18nText('questions.group') }}
+          </text>
           <view class="prefs__chips">
             <view
               v-for="value in GROUPS"
@@ -337,7 +390,9 @@ function goMine() {
           </view>
         </view>
         <view class="prefs__row">
-          <text class="prefs__label">{{ i18nText('questions.pace') }}</text>
+          <text class="prefs__label">
+            {{ i18nText('questions.pace') }}
+          </text>
           <view class="prefs__chips">
             <view
               v-for="value in PACES"
@@ -351,7 +406,9 @@ function goMine() {
           </view>
         </view>
         <view class="prefs__row">
-          <text class="prefs__label">{{ i18nText('questions.level') }}</text>
+          <text class="prefs__label">
+            {{ i18nText('questions.level') }}
+          </text>
           <view class="prefs__chips">
             <view
               v-for="value in LEVELS"
@@ -497,44 +554,21 @@ function goMine() {
   &__cta { margin-left: auto; }
   &__cta :deep(.nc-button.wd-button) { min-width: 116px; height: 38px; padding: 0 15px; font-size: 13px; }
 
-  &__recent {
+  &__recent-link {
     display: flex;
-    gap: 12px;
+    gap: 10px;
     align-items: center;
-    padding: 12px;
+    min-height: 52px;
+    padding: 12px 14px;
+    color: var(--nc-ink);
     background: #fff;
     border: 1px solid var(--nc-line);
     border-radius: 8px;
     box-shadow: var(--nc-shadow-card);
   }
 
-  &__recent-img {
-    flex: 0 0 56px;
-    width: 56px;
-    height: 56px;
-    border: 3px solid #fff;
-    border-radius: 50%;
-    box-shadow: 0 0 0 1px var(--nc-line), 0 6px 14px rgba(17, 17, 17, 0.12);
-  }
-
-  &__recent-body { display: flex; flex: 1; flex-direction: column; min-width: 0; }
-
-  &__recent-title {
-    overflow: hidden;
-    font-family: var(--nc-font-serif);
-    font-size: 17px;
-    font-weight: 700;
-    line-height: 1.35;
-    color: var(--nc-ink);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  &__recent-date { margin-top: 3px; font-family: var(--nc-font-num); font-size: 11px; color: var(--nc-fog); }
-
-  &__recent-pills { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 7px; }
-
-  &__recent-status {
+  &__recent-link-label {
+    flex: 0 0 auto;
     padding: 3px 8px;
     font-size: 10.5px;
     font-weight: 600;
@@ -543,39 +577,23 @@ function goMine() {
     border-radius: 999px;
   }
 
-  &__recent-budget { font-family: var(--nc-font-num); font-size: 10.5px; color: var(--nc-fog); }
-
-  &__round-arrow {
-    display: flex;
-    flex: 0 0 40px;
-    align-items: center;
-    justify-content: center;
-    width: 40px;
-    height: 40px;
-    color: #fff;
-    background: linear-gradient(140deg, #2B2B2D, #111111);
-    border-radius: 50%;
-    box-shadow: 0 8px 16px rgba(17, 17, 17, 0.2);
+  &__recent-link-title {
+    flex: 1;
+    overflow: hidden;
+    font-family: var(--nc-font-serif);
+    font-size: 15px;
+    font-weight: 700;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
-  &__round-arrow--light {
-    color: var(--nc-ink);
-    background: var(--nc-mist);
-    box-shadow: none;
-  }
-
-  &__recent--empty { background: linear-gradient(135deg, #FFFFFF 0%, #F4F4F6 100%); }
-
-  &__recent-empty-icon {
-    display: flex;
-    flex: 0 0 48px;
+  &__more-link {
+    display: inline-flex;
+    gap: 4px;
     align-items: center;
-    justify-content: center;
-    width: 48px;
-    height: 48px;
-    color: var(--nc-ink);
-    background: var(--nc-mist);
-    border-radius: 50%;
+    margin-top: 2px;
+    font-size: 11.5px;
+    color: var(--nc-fog);
   }
 
   &__pills { width: 100%; margin-bottom: 14px; }

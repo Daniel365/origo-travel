@@ -1,16 +1,20 @@
-import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
+import { CanActivate, ExecutionContext, Injectable, SetMetadata } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { InjectRepository } from '@nestjs/typeorm';
-import { AccountStatus, CodedError, ErrorCode } from '@travel/core';
+import { AccountStatus, CodedError, ConsoleRole, ErrorCode } from '@travel/core';
 import { AuthedRequest, ConsoleJwtGuard, ConsoleUser } from '@travel/middleground';
 import { Repository } from 'typeorm';
+
+export const CONSOLE_ROLES_KEY = 'console:roles';
+/** Restrict a console endpoint to the given roles; defaults to any active console role. */
+export const Roles = (...roles: ConsoleRole[]) => SetMetadata(CONSOLE_ROLES_KEY, roles);
 
 @Injectable()
 export class ActiveAdminGuard implements CanActivate {
   private readonly jwtGuard: ConsoleJwtGuard;
 
   constructor(
-    reflector: Reflector,
+    private readonly reflector: Reflector,
     @InjectRepository(ConsoleUser) private readonly admins: Repository<ConsoleUser>,
   ) {
     this.jwtGuard = new ConsoleJwtGuard(reflector);
@@ -22,9 +26,16 @@ export class ActiveAdminGuard implements CanActivate {
     if (!principal) {
       return true; // @Public route
     }
-    const active = await this.admins.existsBy({ id: principal.id, status: AccountStatus.active });
-    if (!active) {
+    const admin = await this.admins.findOneBy({ id: principal.id });
+    if (!admin || admin.status !== AccountStatus.active) {
       throw new CodedError({ code: ErrorCode.COMMON_UNAUTHORIZED });
+    }
+    const required = this.reflector.getAllAndOverride<ConsoleRole[] | undefined>(CONSOLE_ROLES_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+    if (required?.length && !required.includes(admin.role)) {
+      throw new CodedError({ code: ErrorCode.COMMON_FORBIDDEN });
     }
     return true;
   }

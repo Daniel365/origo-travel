@@ -74,4 +74,5 @@ export enum OptimizeAction {
 
 export enum ConsoleRole {
   admin = 'admin',
+  operator = 'operator',
 }

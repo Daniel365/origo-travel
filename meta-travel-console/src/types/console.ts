@@ -31,6 +31,23 @@ export interface ConsoleUser {
   createdAt: string;
 }
 
+export interface SystemUser {
+  id: string;
+  username: string;
+  role: ConsoleRole;
+  status: AccountStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SystemUserInput {
+  username: string;
+  password: string;
+  role: ConsoleRole;
+}
+
+export type SystemUserUpdate = Partial<SystemUserInput> & { status?: AccountStatus };
+
 export interface MembershipPlan {
   code: string;
   name: string;

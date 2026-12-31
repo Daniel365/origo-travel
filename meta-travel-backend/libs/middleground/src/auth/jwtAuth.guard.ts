@@ -1,7 +1,7 @@
 import { CanActivate, ExecutionContext, Injectable, SetMetadata } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
-import { CodedError, ErrorCode } from '@travel/core';
+import { CodedError, ConsoleRole, ErrorCode } from '@travel/core';
 import { FastifyRequest } from 'fastify';
 
 export enum TokenAudience {
@@ -154,6 +154,7 @@ export class ConsoleJwtGuard extends BaseJwtGuard {
   protected readonly audience = TokenAudience.console;
 
   authorize({ principal }: { principal: AuthPrincipal }): boolean {
-    return principal.aud === this.audience && principal.role === 'admin';
+    const allowed: string[] = [ConsoleRole.admin, ConsoleRole.operator];
+    return principal.aud === this.audience && !!principal.role && allowed.includes(principal.role);
   }
 }

@@ -7,7 +7,7 @@ export type AccountStatus = (typeof accountStatuses)[number];
 export const generationStatuses = ["success", "failed"] as const;
 export type GenerationStatus = (typeof generationStatuses)[number];
 
-export const consoleRoles = ["admin"] as const;
+export const consoleRoles = ["admin", "operator"] as const;
 export type ConsoleRole = (typeof consoleRoles)[number];
 
 export const enumValues = {

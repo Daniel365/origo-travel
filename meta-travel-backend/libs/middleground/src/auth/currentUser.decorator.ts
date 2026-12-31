@@ -11,3 +11,11 @@ export const CurrentUser = createParamDecorator(
     return request.principal;
   },
 );
+
+/** Same principal lookup for @Public() endpoints: returns undefined for anonymous callers. */
+export const OptionalCurrentUser = createParamDecorator(
+  (_data: unknown, context: ExecutionContext): AuthPrincipal | undefined => {
+    const request = context.switchToHttp().getRequest<AuthedRequest>();
+    return request.principal;
+  },
+);

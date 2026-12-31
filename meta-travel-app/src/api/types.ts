@@ -224,3 +224,103 @@ export interface SiteConfig {
   translations: Record<'zh-Hans' | 'zh-Hant' | 'en', SiteConfigTranslation>
   updatedAt: string
 }
+
+/** 内容供给层：目的地 → 推荐路线 → 提示词 / 景点 → 行程实例 */
+
+export interface ContentRoute {
+  id: string
+  code: string
+  destinationCode: string
+  title: string
+  subtitle: string | null
+  days: number
+  theme: string | null
+  cities: string[]
+  highlights: string[]
+  promptCode: string | null
+  coverUrl: string | null
+  sortOrder: number
+  enabled: boolean
+}
+
+export interface ContentPrompt {
+  id: string
+  code: string
+  title: string
+  content: string
+  destinationCode: string | null
+  routeCode: string | null
+  tag: string | null
+  sortOrder: number
+  enabled: boolean
+}
+
+export interface ContentAttraction {
+  id: string
+  code: string
+  destinationCode: string
+  regionCode: string | null
+  name: string
+  category: string | null
+  summary: string | null
+  recommendedMin: number | null
+  tags: string[]
+  sortOrder: number
+  enabled: boolean
+}
+
+export interface CirclePlanSnapshot {
+  title: string
+  destinationCode: string
+  days: number
+  startDate: string
+  totalCny?: number
+}
+
+export interface CircleAuthor {
+  id: string
+  nickname: string
+}
+
+export interface CirclePost {
+  id: string
+  authorId: string
+  author?: CircleAuthor | null
+  type: 'plan' | 'photo'
+  title: string | null
+  content: string
+  images: string[]
+  destinationCode: string | null
+  regionCode: string | null
+  tripId: string | null
+  planSnapshot?: CirclePlanSnapshot | null
+  likeCount: number
+  commentCount: number
+  favoriteCount: number
+  likedByMe: boolean
+  favoritedByMe: boolean
+  status: 'active' | 'hidden'
+  createdAt: string
+  updatedAt: string
+}
+
+export interface CircleComment {
+  id: string
+  postId: string
+  authorId: string
+  author?: CircleAuthor | null
+  content: string
+  createdAt: string
+  mine?: boolean
+}
+
+export interface CirclePostDetail extends CirclePost {
+  comments: CircleComment[]
+}
+
+export interface CirclePage<T> {
+  items: T[]
+  total: number
+  page: number
+  pageSize: number
+}

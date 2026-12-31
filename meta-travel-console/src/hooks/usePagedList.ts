@@ -18,6 +18,7 @@ export interface PagedListState<T> {
   setQuery: (input: { patch: Partial<ListQuery> }) => void;
   reload: () => void;
   replaceRow: (input: { match: (row: T) => boolean; next: T }) => void;
+  removeRow: (input: { match: (row: T) => boolean }) => void;
 }
 
 export function usePagedList<T>({ fetcher }: UsePagedListInput<T>): PagedListState<T> {
@@ -78,5 +79,9 @@ export function usePagedList<T>({ fetcher }: UsePagedListInput<T>): PagedListSta
     );
   }, []);
 
-  return { rows, pageInfo, loading, query, setQuery, reload, replaceRow };
+  const removeRow = useCallback(({ match }: { match: (row: T) => boolean }) => {
+    setRows((prev) => prev.filter((row) => !match(row)));
+  }, []);
+
+  return { rows, pageInfo, loading, query, setQuery, reload, replaceRow, removeRow };
 }

@@ -7,6 +7,11 @@ import 'reflect-metadata';
 import { ConsoleRole } from '@travel/core';
 import {
   assertEnv,
+  AppUser,
+  Attraction,
+  CirclePost,
+  CirclePostStatus,
+  CirclePostType,
   ConsoleUser,
   DatabaseConfig,
   DEFAULT_MEMBERSHIP_BENEFITS,
@@ -15,11 +20,14 @@ import {
   MembershipBenefit,
   MembershipPlan,
   PasswordService,
+  PromptTemplate,
+  RecommendedRoute,
   SiteConfig,
   SiteConfigTranslation,
 } from '@travel/middleground';
 import { existsSync, readFileSync } from 'fs';
 import { join } from 'path';
+import { randomUUID } from 'crypto';
 import { DataSource } from 'typeorm';
 
 async function main() {
@@ -39,6 +47,8 @@ async function main() {
     await seedDestination({ dataSource });
     await seedMembership({ dataSource });
     await seedSiteConfig({ dataSource });
+    await seedContent({ dataSource });
+    await seedCircleDemo({ dataSource });
   } finally {
     await dataSource.destroy();
   }
@@ -154,6 +164,180 @@ async function seedSiteConfig({ dataSource }: { dataSource: DataSource }) {
     );
   }
   console.log('site config seeded: 沅弈游 / MetaTravel');
+}
+
+async function seedContent({ dataSource }: { dataSource: DataSource }) {
+  const routes = dataSource.getRepository(RecommendedRoute);
+  const routeSeeds: Partial<RecommendedRoute>[] = [
+    {
+      code: 'my-classic-5d',
+      destinationCode: 'malaysia',
+      title: '吉隆坡 · 马六甲 · 槟城 5 日经典线',
+      subtitle: '城市、世界遗产与南洋美食一次收齐',
+      days: 5,
+      theme: '经典首访',
+      cities: ['吉隆坡', '马六甲', '槟城'],
+      highlights: ['双子塔夜景', '马六甲海峡', '乔治市壁画'],
+      coverUrl: '/static/nocturne/street.jpg',
+      promptCode: 'my-first-trip',
+      sortOrder: 0,
+    },
+    {
+      code: 'my-island-6d',
+      destinationCode: 'malaysia',
+      title: '兰卡威 · 槟城海岛慢游 6 日',
+      subtitle: '红树林、天空之桥与海边落日',
+      days: 6,
+      theme: '海岛度假',
+      cities: ['兰卡威', '槟城'],
+      highlights: ['天空之桥', '珍南海滩', '娘惹菜'],
+      coverUrl: '/static/nocturne/cenang.jpg',
+      sortOrder: 1,
+    },
+    {
+      code: 'my-food-4d',
+      destinationCode: 'malaysia',
+      title: '槟城 · 怡保美食寻味 4 日',
+      subtitle: '从街头粿条到老宅咖啡，按胃口排行程',
+      days: 4,
+      theme: '美食主题',
+      cities: ['槟城', '怡保'],
+      highlights: ['汕头街夜市', '壁画街', '白咖啡'],
+      coverUrl: '/static/nocturne/gurney.jpg',
+      sortOrder: 2,
+    },
+  ];
+  for (const seed of routeSeeds) {
+    if (await routes.existsBy({ code: seed.code })) continue;
+    await routes.save(routes.create(seed));
+  }
+
+  const prompts = dataSource.getRepository(PromptTemplate);
+  const promptSeeds: Partial<PromptTemplate>[] = [
+    {
+      code: 'my-first-trip',
+      title: '第一次去马来西亚，5 天怎么排不赶？',
+      content: '帮我规划一趟 5 天马来西亚行程，第一次去，想看双子塔和马六甲，也留半天吃小吃，节奏不要太赶。',
+      destinationCode: 'malaysia',
+      routeCode: 'my-classic-5d',
+      tag: '首访经典',
+      sortOrder: 0,
+    },
+    {
+      code: 'my-island-slow',
+      title: '想躺平看海，别天天换酒店',
+      content: '安排 6 天兰卡威海岛慢游，住同一家海边酒店，每天只排一个主景点，傍晚看落日。',
+      destinationCode: 'malaysia',
+      routeCode: 'my-island-6d',
+      tag: '慢节奏',
+      sortOrder: 1,
+    },
+    {
+      code: 'my-foodie',
+      title: '纯吃货路线，把预算留给夜市',
+      content: '按美食主题排 4 天槟城和怡保，列出每天必吃的小吃与夜市，交通尽量步行或短途打车。',
+      destinationCode: 'malaysia',
+      routeCode: 'my-food-4d',
+      tag: '美食',
+      sortOrder: 2,
+    },
+    {
+      code: 'my-family',
+      title: '带爸妈出行，少走路多休息',
+      content: '带父母 5 天马来西亚，安排电梯方便的酒店、午休时段和轻松景点，避开暴晒户外。',
+      destinationCode: 'malaysia',
+      tag: '亲子长辈',
+      sortOrder: 3,
+    },
+  ];
+  for (const seed of promptSeeds) {
+    if (await prompts.existsBy({ code: seed.code })) continue;
+    await prompts.save(prompts.create(seed));
+  }
+
+  const attractions = dataSource.getRepository(Attraction);
+  const attractionSeeds: Partial<Attraction>[] = [
+    { code: 'my-kl-towers', destinationCode: 'malaysia', regionCode: 'kl', name: '吉隆坡双子塔', category: '地标', summary: '夜景与空中走廊是吉隆坡最经典的开场。', recommendedMin: 120, tags: ['夜景', '必打卡'], sortOrder: 0 },
+    { code: 'my-melaka', destinationCode: 'malaysia', regionCode: 'melaka', name: '马六甲历史城区', category: '世界遗产', summary: '荷兰红屋、鸡场街与海峡日落串成一条散步线。', recommendedMin: 180, tags: ['人文', '世界遗产'], sortOrder: 1 },
+    { code: 'my-georgetown', destinationCode: 'malaysia', regionCode: 'penang', name: '槟城乔治市壁画街', category: '街区', summary: '老城壁画、骑楼与娘惹文化适合慢走半天。', recommendedMin: 150, tags: ['壁画', '美食'], sortOrder: 2 },
+    { code: 'my-skybridge', destinationCode: 'malaysia', regionCode: 'langkawi', name: '兰卡威天空之桥', category: '自然景观', summary: '悬空于马西冈山之上，晴天可远眺安达曼海。', recommendedMin: 120, tags: ['观景', '缆车'], sortOrder: 3 },
+    { code: 'my-cenang', destinationCode: 'malaysia', regionCode: 'langkawi', name: '珍南海滩', category: '海滩', summary: '傍晚看落日、吃海鲜，适合把一整天放慢。', recommendedMin: 120, tags: ['落日', '海边'], sortOrder: 4 },
+    { code: 'my-batu', destinationCode: 'malaysia', regionCode: 'kl', name: '黑风洞', category: '地标', summary: '彩虹阶梯与石灰岩洞，建议清晨避开高温。', recommendedMin: 90, tags: ['清晨', '摄影'], sortOrder: 5 },
+  ];
+  for (const seed of attractionSeeds) {
+    if (await attractions.existsBy({ code: seed.code })) continue;
+    await attractions.save(attractions.create(seed));
+  }
+  console.log('content library seeded: routes / prompts / attractions');
+}
+
+async function seedCircleDemo({ dataSource }: { dataSource: DataSource }) {
+  const users = dataSource.getRepository(AppUser);
+  const posts = dataSource.getRepository(CirclePost);
+  const demoEmail = 'demo-circle@metatravel.local';
+  let author = await users.findOne({ where: { email: demoEmail } });
+  if (!author) {
+    // 演示账号不可登录：密码为随机 UUID，仅用于承载示例动态的作者身份。
+    const passwordHash = await new PasswordService().hash({ plain: randomUUID() });
+    author = await users.save(users.create({
+      email: demoEmail,
+      passwordHash,
+      nickname: '路上的风',
+    }));
+  }
+  const seeds: Partial<CirclePost>[] = [
+    {
+      userId: author.id,
+      type: CirclePostType.plan,
+      title: '五月槟城 + 兰卡威 6 天，慢一点走',
+      content: '第一次把海岛和老城放在一起：前两天在乔治市吃壁画街的小吃，后四天飞兰卡威住海边，每天只排一个主景点。预算按两人算大概 9000 元，机票占了一半。',
+      destinationCode: 'malaysia',
+      planSnapshot: {
+        title: '槟城 · 兰卡威 6 日慢游',
+        destinationCode: 'malaysia',
+        days: 6,
+        startDate: '2026-05-16',
+        totalCny: 9000,
+      },
+      images: ['/static/nocturne/cenang.jpg'],
+      tags: ['海岛', '慢游'],
+      status: CirclePostStatus.active,
+    },
+    {
+      userId: author.id,
+      type: CirclePostType.photo,
+      title: '珍南海滩的黄昏',
+      content: '本来只打算坐一会儿，结果从日落一直待到天黑。海风很轻，岸边一排小摊刚好开张。',
+      destinationCode: 'malaysia',
+      images: ['/static/nocturne/beach.jpg', '/static/nocturne/alor.jpg'],
+      tags: ['落日', '兰卡威'],
+      status: CirclePostStatus.active,
+    },
+    {
+      userId: author.id,
+      type: CirclePostType.plan,
+      title: '吉隆坡转机 3 天，别只逛商场',
+      content: '把黑风洞放清晨、双子塔放夜里，中间留半天给马六甲一日游。转机党也能把经典地标收齐，而且不用天天换酒店。',
+      destinationCode: 'malaysia',
+      planSnapshot: {
+        title: '吉隆坡 3 日中转线',
+        destinationCode: 'malaysia',
+        days: 3,
+        startDate: '2026-06-06',
+        totalCny: 4200,
+      },
+      images: [],
+      tags: ['吉隆坡', '中转'],
+      status: CirclePostStatus.active,
+    },
+  ];
+  let seeded = 0;
+  for (const seed of seeds) {
+    if (await posts.existsBy({ userId: author.id, title: seed.title })) continue;
+    await posts.save(posts.create(seed));
+    seeded += 1;
+  }
+  console.log(`circle demo posts seeded: ${seeded}`);
 }
 
 void main().catch((err) => {

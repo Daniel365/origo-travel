@@ -344,7 +344,7 @@ body {
   position: absolute;
   top: 8px;
   left: 8px;
-  width: calc((100% - 16px) / 3);
+  width: calc((100% - 16px) / 4);
   height: 46px;
   background: linear-gradient(135deg, #2B2B2D 0%, #111111 80%);
   border-radius: 23px;
@@ -357,16 +357,16 @@ body {
   z-index: 1;
   display: flex;
   flex: 1;
-  gap: 7px;
+  gap: 4px;
   align-items: center;
   justify-content: center;
   height: 62px;
   color: var(--nc-fog);
   transition: color 0.2s ease;
 }
-.nc-dock__item .wd-icon { font-size: 20px; }
+.nc-dock__item .wd-icon { font-size: 18px; }
 .nc-dock__item--active { color: #FFFFFF; }
-.nc-dock__label { font-size: 13px; font-weight: 500; line-height: 18px; }
+.nc-dock__label { font-size: 12px; font-weight: 500; line-height: 18px; }
 .nc-dock__item--active .nc-dock__label { font-weight: 600; }
 
 /* ------------------------------------------------------------------ */

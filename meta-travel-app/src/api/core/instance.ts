@@ -8,6 +8,14 @@ let baseURL = import.meta.env.VITE_API_BASE_URL
 baseURL = import.meta.env.VITE_H5_API_BASE_URL || '/api/v1'
 // #endif
 
+/** 将后端返回的 /api/v1/... 资源路径补全为小程序/App 可用的绝对地址 */
+export function assetUrl(url: string) {
+  if (url.startsWith('/api/') && /^https?:\/\//.test(baseURL)) {
+    return baseURL.replace(/\/api\/v1\/?$/, '') + url
+  }
+  return url
+}
+
 export const alovaInstance = createAlova({
   baseURL,
   ...AdapterUniapp(),

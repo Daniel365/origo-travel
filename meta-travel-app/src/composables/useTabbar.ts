@@ -8,6 +8,7 @@ export interface TabbarItem {
 const tabbarList: TabbarItem[] = [
   { name: 'home', titleKey: 'home', icon: 'home' },
   { name: 'trips', titleKey: 'trips', icon: 'unordered-list' },
+  { name: 'circles', titleKey: 'circles', icon: 'message' },
   { name: 'mine', titleKey: 'mine', icon: 'user' },
 ]
 

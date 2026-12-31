@@ -18,12 +18,13 @@ export default defineUniPages({
     animationDuration: 300,
   },
   /**
-   * 分包预下载：主包只有 3 个 tab 页，进入后台下载下一步会用到的分包。
-   * 行程详情 / 排序在 subTrip，登录在 subUser。
+   * 分包预下载：主包只有 4 个 tab 页，进入后台下载下一步会用到的分包。
+   * 行程详情 / 排序在 subTrip，圈子详情 / 发布在 subCircle，登录在 subUser。
    */
   preloadRule: {
-    'pages/index/index': { network: 'all', packages: ['subTrip', 'subUser'] },
-    'pages/trips/index': { network: 'all', packages: ['subTrip'] },
+    'pages/index/index': { network: 'all', packages: ['subTrip', 'subUser', 'subCircle'] },
+    'pages/trips/index': { network: 'all', packages: ['subTrip', 'subCircle'] },
+    'pages/circles/index': { network: 'all', packages: ['subCircle', 'subTrip'] },
     'pages/mine/index': { network: 'all', packages: ['subUser'] },
   },
   tabBar: {
@@ -40,6 +41,7 @@ export default defineUniPages({
     list: [
       { pagePath: 'pages/index/index' },
       { pagePath: 'pages/trips/index' },
+      { pagePath: 'pages/circles/index' },
       { pagePath: 'pages/mine/index' },
     ],
   },

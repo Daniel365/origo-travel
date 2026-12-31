@@ -5,13 +5,17 @@
 
 type _LocationUrl =
   "/pages/index/index" |
+  "/pages/circles/index" |
   "/pages/mine/index" |
   "/pages/trips/index" |
+  "/subTrip/destination/index" |
   "/subTrip/detail/index" |
   "/subTrip/sort/index" |
   "/subUser/login/index" |
   "/subUser/membership/index" |
-  "/subUser/profile/index";
+  "/subUser/profile/index" |
+  "/subCircle/detail/index" |
+  "/subCircle/publish/index";
 
 interface NavigateToOptions {
   url: _LocationUrl;
@@ -19,7 +23,7 @@ interface NavigateToOptions {
 interface RedirectToOptions extends NavigateToOptions {}
 
 interface SwitchTabOptions {
-  url: "/pages/index/index" | "/pages/trips/index" | "/pages/mine/index"
+  url: "/pages/index/index" | "/pages/trips/index" | "/pages/circles/index" | "/pages/mine/index"
 }
 
 type ReLaunchOptions = NavigateToOptions | SwitchTabOptions;

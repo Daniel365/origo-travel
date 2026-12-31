@@ -1,4 +1,4 @@
-import type { AuthSession, DestinationBrief, MembershipCatalog, MembershipOverview, OptimizeAction, Paginated, Prefs, SiteConfig, Trip, TripSummary, UserProfile } from './types'
+import type { AuthSession, CircleComment, CirclePage, CirclePost, CirclePostDetail, ContentAttraction, ContentPrompt, ContentRoute, DestinationBrief, MembershipCatalog, MembershipOverview, OptimizeAction, Paginated, Prefs, SiteConfig, Trip, TripSummary, UserProfile } from './types'
 import { alovaInstance } from './core/instance'
 
 export { ApiError, errorText } from './core/handlers'
@@ -57,4 +57,40 @@ export const tripApi = {
     alovaInstance.Put<Trip>(`/trips/${id}/checklist`, { key, checked }),
   optimize: (id: string, action: OptimizeAction) =>
     alovaInstance.Post<Trip>(`/trips/${id}/optimize`, { action }),
+}
+
+export const contentApi = {
+  routes: (destinationCode?: string) =>
+    alovaInstance.Get<ContentRoute[]>('/content/routes', { params: { destinationCode }, meta: { silent: true } }),
+  prompts: (params?: { destinationCode?: string, routeCode?: string }) =>
+    alovaInstance.Get<ContentPrompt[]>('/content/prompts', { params, meta: { silent: true } }),
+  attractions: (params?: { destinationCode?: string, regionCode?: string }) =>
+    alovaInstance.Get<ContentAttraction[]>('/content/attractions', { params, meta: { silent: true } }),
+}
+
+export const circleApi = {
+  posts: (params?: { type?: 'plan' | 'photo', destinationCode?: string, keyword?: string, page?: number, pageSize?: number, sort?: 'latest' | 'popular' }) =>
+    alovaInstance.Get<CirclePage<CirclePost>>('/circle/posts', { params, meta: { silent: true } }),
+  favorites: (params?: { page?: number, pageSize?: number }) =>
+    alovaInstance.Get<CirclePage<CirclePost>>('/circle/favorites', { params, meta: { silent: true } }),
+  detail: (id: string) =>
+    alovaInstance.Get<CirclePostDetail>(`/circle/posts/${id}`),
+  create: (data: { type: 'plan' | 'photo', title?: string, content: string, images?: string[], destinationCode?: string, regionCode?: string, tripId?: string }) =>
+    alovaInstance.Post<CirclePost>('/circle/posts', data),
+  remove: (id: string) =>
+    alovaInstance.Delete<{ id: string }>(`/circle/posts/${id}`),
+  like: (id: string, liked: boolean) =>
+    liked
+      ? alovaInstance.Delete<{ liked: boolean }>(`/circle/posts/${id}/like`)
+      : alovaInstance.Post<{ liked: boolean }>(`/circle/posts/${id}/like`),
+  favorite: (id: string, favorited: boolean) =>
+    favorited
+      ? alovaInstance.Delete<{ favorited: boolean }>(`/circle/posts/${id}/favorite`)
+      : alovaInstance.Post<{ favorited: boolean }>(`/circle/posts/${id}/favorite`),
+  comments: (id: string, content: string) =>
+    alovaInstance.Post<{ comment: CircleComment, detail: CirclePostDetail }>(`/circle/posts/${id}/comments`, { content }),
+  removeComment: (id: string) =>
+    alovaInstance.Delete<CirclePostDetail>(`/circle/comments/${id}`),
+  upload: (dataUrl: string) =>
+    alovaInstance.Post<{ url: string }>('/circle/uploads', { dataUrl }),
 }

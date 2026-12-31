@@ -6,7 +6,7 @@ import { LogOut } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/api/client";
 import { Button } from "@/components/ui/button";
-import { navItems, type NavItem } from "@/config/nav";
+import { navGroups, type NavItem } from "@/config/nav";
 import { t, tEnum } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { useProfile } from "./authGuard";
@@ -41,25 +41,35 @@ export function Sidebar() {
         </span>
         <span className="hidden text-sm font-semibold md:inline">{t("app.brand")}</span>
       </div>
-      <nav className="flex flex-1 flex-col gap-0.5 p-2">
-        {navItems.map((item) => {
-          const Icon = item.icon;
-          const active = isActive({ item, pathname });
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              title={t(item.labelKey)}
-              className={cn(
-                "flex h-8 items-center gap-2 rounded-md px-2 text-sm text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-                active && "bg-sidebar-accent font-medium text-sidebar-accent-foreground",
-              )}
-            >
-              <Icon className="size-4 shrink-0" />
-              <span className="hidden md:inline">{t(item.labelKey)}</span>
-            </Link>
-          );
-        })}
+      <nav className="flex flex-1 flex-col overflow-y-auto px-2 py-3" aria-label="后台菜单">
+        {navGroups.map((group, groupIndex) => (
+          <div key={group.labelKey} className="mb-4 last:mb-0">
+            <div className="px-2 pb-1.5 text-[11px] font-medium text-muted-foreground/70 md:block hidden">
+              {t(group.labelKey)}
+            </div>
+            {groupIndex > 0 && <div className="mx-2 mb-2 hidden h-px bg-border md:hidden" />}
+            <div className="flex flex-col gap-0.5">
+              {group.items.map((item) => {
+                const Icon = item.icon;
+                const active = isActive({ item, pathname });
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    title={t(item.labelKey)}
+                    className={cn(
+                      "flex h-8 items-center gap-2 rounded-md px-2 text-sm text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+                      active && "bg-sidebar-accent font-medium text-sidebar-accent-foreground",
+                    )}
+                  >
+                    <Icon className="size-4 shrink-0" />
+                    <span className="hidden truncate md:inline">{t(item.labelKey)}</span>
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+        ))}
       </nav>
       <div className="border-t p-2">
         <div className="hidden px-2 pb-2 text-xs md:block">

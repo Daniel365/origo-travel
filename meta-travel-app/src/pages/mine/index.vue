@@ -24,15 +24,6 @@ const languages = computed(() => Object.values(LanguageEnum).map(value => ({
   label: i18nText(`languages.${value}`),
 })))
 
-/** 正在进行中的那一趟优先，其次最近一趟 */
-const current = computed<TripSummary | null>(() => {
-  const ongoing = trips.value.find((trip) => {
-    const left = daysFromToday(trip.startDate)
-    return left <= 0 && -left < trip.days
-  })
-  return ongoing || trips.value[0] || null
-})
-
 const avatarText = computed(() => {
   const name = user.profile?.nickname || siteConfig.brandTitle
   return name.slice(0, 1).toUpperCase()
@@ -52,37 +43,9 @@ const tripCount = computed(() => trips.value.length)
 const dayCount = computed(() => trips.value.reduce((sum, trip) => sum + trip.days, 0))
 const upcomingCount = computed(() => trips.value.filter(trip => daysFromToday(trip.startDate) >= 0).length)
 
-const currentMeta = computed(() => {
-  const trip = current.value
-  if (!trip) {
-    return ''
-  }
-  const left = daysFromToday(trip.startDate)
-  if (left <= 0 && -left < trip.days) {
-    return i18nText('mine.tripProgress', { day: -left + 1, total: trip.days })
-  }
-  return tripStatusText(trip.startDate, trip.days)
-})
-
-const currentEyebrow = computed(() => {
-  const trip = current.value
-  if (!trip) {
-    return ''
-  }
-  const left = daysFromToday(trip.startDate)
-  if (left <= 0 && -left < trip.days) {
-    return `${i18nText('trip.day', { n: -left + 1 })} · ${i18nText('mine.inProgress')}`
-  }
-  return tripStatusText(trip.startDate, trip.days)
-})
-
 const profileSubtitle = computed(() => {
-  const trip = current.value
-  if (!trip) {
-    return i18nText('mine.subtitleFallback')
-  }
   const group = i18nText(`group.${user.profile?.prefs?.group || 'couple'}`)
-  return `${group} · ${trip.title}`
+  return `${group} · ${planLabel.value}`
 })
 
 onShow(async () => {
@@ -140,12 +103,6 @@ function goMembership() {
   router.push({ name: 'membership' })
 }
 
-function openCurrent() {
-  if (current.value) {
-    router.push({ name: 'trip', params: { id: current.value.id } })
-  }
-}
-
 function goTrips() {
   router.pushTab({ name: 'trips' })
 }
@@ -184,27 +141,39 @@ function goLogin() {
               <text>{{ avatarText }}</text>
             </view>
             <view class="mine__id-text">
-              <text class="mine__name">{{ user.profile?.nickname || i18nText('mine.profileFallback') }}</text>
-              <text class="mine__sub">{{ profileSubtitle }}</text>
-            </view>
-            <view v-if="current" class="mine__state">
-              <text class="nc-dot nc-dot--sunset" />
-              <text>{{ tripStatusText(current.startDate, current.days) }}</text>
+              <text class="mine__name">
+                {{ user.profile?.nickname || i18nText('mine.profileFallback') }}
+              </text>
+              <text class="mine__sub">
+                {{ profileSubtitle }}
+              </text>
             </view>
           </view>
 
           <view class="mine__stats">
             <view class="mine__stat">
-              <text class="mine__stat-num nc-num">{{ tripCount }}</text>
-              <text class="mine__stat-label">{{ i18nText('mine.statTrips') }}</text>
+              <text class="mine__stat-num nc-num">
+                {{ tripCount }}
+              </text>
+              <text class="mine__stat-label">
+                {{ i18nText('mine.statTrips') }}
+              </text>
             </view>
             <view class="mine__stat">
-              <text class="mine__stat-num nc-num">{{ dayCount }}</text>
-              <text class="mine__stat-label">{{ i18nText('mine.statDays') }}</text>
+              <text class="mine__stat-num nc-num">
+                {{ dayCount }}
+              </text>
+              <text class="mine__stat-label">
+                {{ i18nText('mine.statDays') }}
+              </text>
             </view>
             <view class="mine__stat">
-              <text class="mine__stat-num nc-num">{{ upcomingCount }}</text>
-              <text class="mine__stat-label">{{ i18nText('mine.statUpcoming') }}</text>
+              <text class="mine__stat-num nc-num">
+                {{ upcomingCount }}
+              </text>
+              <text class="mine__stat-label">
+                {{ i18nText('mine.statUpcoming') }}
+              </text>
             </view>
           </view>
         </view>
@@ -215,8 +184,12 @@ function goLogin() {
               <text>T</text>
             </view>
             <view class="mine__id-text">
-              <text class="mine__name">{{ i18nText('mine.guestTitle') }}</text>
-              <text class="mine__sub">{{ i18nText('mine.guestDesc') }}</text>
+              <text class="mine__name">
+                {{ i18nText('mine.guestTitle') }}
+              </text>
+              <text class="mine__sub">
+                {{ i18nText('mine.guestDesc') }}
+              </text>
             </view>
           </view>
           <nc-button size="medium" block @click="goLogin">
@@ -226,73 +199,16 @@ function goLogin() {
       </view>
 
       <view v-if="user.isLoggedIn" class="nc-section">
-        <view class="nc-section__head">
-          <text class="nc-section__title">{{ i18nText('mine.traveling') }}</text>
-          <view class="nc-link" @click="goTrips">
-            <text>{{ i18nText('mine.allTrips') }}</text>
-            <wd-icon name="arrow-right" size="14px" />
-          </view>
-        </view>
-
-        <view v-if="current" class="mine__current" @click="openCurrent">
-          <view class="mine__current-glow mine__current-glow--warm" />
-          <view class="mine__current-glow mine__current-glow--cool" />
-          <view class="mine__current-left">
-            <view class="mine__current-eyebrow">
-              <text class="nc-dot nc-dot--sunset" />
-              <text>{{ currentEyebrow }}</text>
-            </view>
-            <text class="mine__current-title">{{ current.title }}</text>
-            <text class="mine__current-meta">{{ currentMeta }} · {{ tripDateRange(current.startDate, current.days) }}</text>
-          </view>
-          <view class="mine__current-photo">
-            <image class="mine__current-img" :src="tripCover(current.destinationCode)" mode="aspectFill" />
-            <view class="mine__current-shade" />
-            <text class="mine__current-day">DAY {{ String(Math.max(1, Math.min(current.days, -daysFromToday(current.startDate) + 1))).padStart(2, '0') }}</text>
-          </view>
-        </view>
-
-        <view v-else-if="tripsFailed" class="mine__notice">
-          <text>{{ i18nText('trips.failedTitle') }}</text>
-          <view class="mine__notice-action" @click="loadTrips">
-            <text>{{ i18nText('common.retry') }}</text>
-          </view>
-        </view>
-
-        <view v-else-if="tripsLoading" class="mine__notice">
-          <wd-loading :text="i18nText('common.loading')" />
-        </view>
-
-        <view v-else class="mine__notice mine__notice--action" @click="goHome">
-          <view class="mine__notice-text">
-            <text class="mine__notice-title">{{ i18nText('trips.empty') }}</text>
-            <text class="mine__notice-desc">{{ i18nText('mine.noCurrentHint') }}</text>
-          </view>
-          <view class="mine__white-arrow">
-            <wd-icon name="arrow-right" size="18px" />
-          </view>
-        </view>
-
-      </view>
-
-      <view v-else class="nc-section">
-        <nc-empty
-          dark
-          icon="heart"
-          :title="i18nText('mine.guestCardTitle')"
-          :description="i18nText('mine.guestCardDesc')"
-          :action="i18nText('mine.loginOrRegister')"
-          @action="goLogin"
-        />
-      </view>
-
-      <view v-if="user.isLoggedIn" class="nc-section">
         <view class="mine__guide" @click="goHome">
           <view class="mine__guide-glow mine__guide-glow--warm" />
           <view class="mine__guide-glow mine__guide-glow--cool" />
           <view class="mine__guide-text">
-            <text class="mine__guide-title">{{ i18nText('mine.guideTitle') }}</text>
-            <text class="mine__guide-desc">{{ i18nText('mine.guideDesc') }}</text>
+            <text class="mine__guide-title">
+              {{ i18nText('mine.guideTitle') }}
+            </text>
+            <text class="mine__guide-desc">
+              {{ i18nText('mine.guideDesc') }}
+            </text>
           </view>
           <view class="mine__white-arrow mine__white-arrow--lg">
             <wd-icon name="arrow-right" size="20px" />
@@ -300,31 +216,69 @@ function goLogin() {
         </view>
 
         <view class="mine__menu">
+          <view class="mine__row" @click="goTrips">
+            <view class="mine__row-icon">
+              <wd-icon name="unordered-list" size="17px" />
+            </view>
+            <text class="mine__row-label">
+              {{ i18nText('mine.tripsEntry') }}
+            </text>
+            <text class="mine__row-value nc-num">
+              {{ tripCount }}
+            </text>
+            <wd-icon name="arrow-right" size="16px" />
+          </view>
           <view class="mine__row" @click="goMembership">
-            <view class="mine__row-icon"><wd-icon name="star" size="17px" /></view>
-            <text class="mine__row-label">{{ i18nText('mine.membership') }}</text>
-            <text class="mine__row-value">{{ planLabel }}</text>
+            <view class="mine__row-icon">
+              <wd-icon name="star" size="17px" />
+            </view>
+            <text class="mine__row-label">
+              {{ i18nText('mine.membership') }}
+            </text>
+            <text class="mine__row-value">
+              {{ planLabel }}
+            </text>
             <wd-icon name="arrow-right" size="16px" />
           </view>
           <view class="mine__row" @click="goProfile">
-            <view class="mine__row-icon"><wd-icon name="user" size="17px" /></view>
-            <text class="mine__row-label">{{ i18nText('mine.profile') }}</text>
+            <view class="mine__row-icon">
+              <wd-icon name="user" size="17px" />
+            </view>
+            <text class="mine__row-label">
+              {{ i18nText('mine.profile') }}
+            </text>
             <wd-icon name="arrow-right" size="16px" />
           </view>
           <view class="mine__row">
-            <view class="mine__row-icon"><wd-icon name="thunderbolt" size="17px" /></view>
-            <text class="mine__row-label">{{ i18nText('mine.usage') }}</text>
-            <text class="mine__row-value nc-num">{{ usageLabel }}</text>
+            <view class="mine__row-icon">
+              <wd-icon name="thunderbolt" size="17px" />
+            </view>
+            <text class="mine__row-label">
+              {{ i18nText('mine.usage') }}
+            </text>
+            <text class="mine__row-value nc-num">
+              {{ usageLabel }}
+            </text>
           </view>
           <view class="mine__row" @click="openLanguage">
-            <view class="mine__row-icon"><wd-icon name="translate" size="17px" /></view>
-            <text class="mine__row-label">{{ i18nText('mine.language') }}</text>
-            <text class="mine__row-value">{{ i18nText(`languages.${getLocale()}`) }}</text>
+            <view class="mine__row-icon">
+              <wd-icon name="translate" size="17px" />
+            </view>
+            <text class="mine__row-label">
+              {{ i18nText('mine.language') }}
+            </text>
+            <text class="mine__row-value">
+              {{ i18nText(`languages.${getLocale()}`) }}
+            </text>
             <wd-icon name="arrow-right" size="16px" />
           </view>
           <view class="mine__row mine__row--danger" @click="logout">
-            <view class="mine__row-icon"><wd-icon name="poweroff" size="17px" /></view>
-            <text class="mine__row-label">{{ i18nText('mine.logout') }}</text>
+            <view class="mine__row-icon">
+              <wd-icon name="poweroff" size="17px" />
+            </view>
+            <text class="mine__row-label">
+              {{ i18nText('mine.logout') }}
+            </text>
             <wd-icon name="arrow-right" size="16px" />
           </view>
         </view>
@@ -421,20 +375,6 @@ function goLogin() {
     white-space: nowrap;
   }
 
-  &__state {
-    display: inline-flex;
-    flex: 0 0 auto;
-    gap: 5px;
-    align-items: center;
-    padding: 5px 11px;
-    margin-top: 18px;
-    font-size: 11px;
-    font-weight: 500;
-    color: var(--nc-fog);
-    background: var(--nc-mist);
-    border-radius: 999px;
-  }
-
   &__stats {
     display: flex;
     justify-content: space-between;
@@ -455,106 +395,6 @@ function goLogin() {
 
     :deep(.nc-button.wd-button) { margin-top: 4px; }
   }
-
-  &__current {
-    position: relative;
-    display: flex;
-    gap: 12px;
-    align-items: center;
-    justify-content: space-between;
-    min-height: 128px;
-    padding: 18px 16px 18px 18px;
-    overflow: hidden;
-    color: #fff;
-    background: linear-gradient(135deg, #2B2B2D 0%, #111111 62%, #17171A 100%);
-    border-radius: 20px;
-    box-shadow: 0 18px 36px rgba(17, 17, 17, 0.24);
-  }
-
-  &__current-glow {
-    position: absolute;
-    border-radius: 50%;
-    filter: blur(38px);
-    pointer-events: none;
-
-    &--warm { top: -46px; left: -30px; width: 150px; height: 150px; background: rgba(255, 155, 111, 0.42); }
-    &--cool { right: 20px; bottom: -64px; width: 170px; height: 170px; background: rgba(63, 196, 224, 0.26); }
-  }
-
-  &__current-left { position: relative; display: flex; flex: 1; flex-direction: column; min-width: 0; }
-
-  &__current-eyebrow {
-    display: inline-flex;
-    gap: 6px;
-    align-items: center;
-    font-size: 10.5px;
-    font-weight: 500;
-    color: rgba(255, 255, 255, 0.72);
-  }
-
-  &__current-title {
-    margin-top: 8px;
-    font-family: var(--nc-font-serif);
-    font-size: 21px;
-    font-weight: 700;
-    line-height: 1.32;
-    color: #fff;
-  }
-
-  &__current-meta { margin-top: 7px; font-family: var(--nc-font-num); font-size: 10.5px; color: rgba(255, 255, 255, 0.58); }
-
-  &__current-photo {
-    position: relative;
-    flex: 0 0 92px;
-    width: 92px;
-    height: 72px;
-    overflow: hidden;
-    border: 1px solid rgba(255, 255, 255, 0.2);
-    border-radius: 14px;
-    box-shadow: 0 8px 18px rgba(0, 0, 0, 0.26);
-  }
-
-  &__current-img { width: 100%; height: 100%; }
-
-  &__current-shade {
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(180deg, rgba(8, 8, 10, 0.06), rgba(8, 8, 10, 0.52));
-  }
-
-  &__current-day {
-    position: absolute;
-    bottom: 7px;
-    left: 0;
-    width: 100%;
-    font-family: var(--nc-font-num);
-    font-size: 8.5px;
-    font-weight: 700;
-    letter-spacing: 0.7px;
-    color: #fff;
-    text-align: center;
-  }
-
-  &__notice {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 96px;
-    padding: 18px;
-    font-size: 13px;
-    color: var(--nc-fog);
-    background: #fff;
-    border: 1px solid var(--nc-line);
-    border-radius: 8px;
-    box-shadow: var(--nc-shadow-card);
-
-    &--action { justify-content: space-between; cursor: pointer; }
-  }
-
-  &__notice-text { display: flex; flex-direction: column; }
-  &__notice-title { font-family: var(--nc-font-serif); font-size: 18px; font-weight: 700; color: var(--nc-ink); }
-  &__notice-desc { margin-top: 4px; font-size: 11.5px; color: var(--nc-fog); }
-  &__notice-action { padding: 6px 2px; font-size: 12px; font-weight: 600; color: var(--nc-ink); }
 
   &__guide {
     position: relative;

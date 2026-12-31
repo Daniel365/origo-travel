@@ -13,10 +13,14 @@ import type {
   MembershipBenefitUpdate,
   MembershipPlan,
   MembershipPlanInput,
+  SystemUser,
+  SystemUserInput,
+  SystemUserUpdate,
 } from "@/types/console";
 import type { Destination, DestinationInput } from "@/types/destination";
 import type { AccountStatus, UserPlan } from "@/types/enums";
 import type { SiteConfig, SiteConfigInput } from "@/types/siteConfig";
+import type { Attraction, CircleComment, CirclePost, PromptTemplate, RecommendedRoute } from "@/types/content";
 
 type QueryValue = string | number | undefined;
 
@@ -207,6 +211,68 @@ class SiteConfigApi extends BaseResource {
   }
 }
 
+class SystemUsersApi extends ListResource<SystemUser> {
+  protected readonly resource = "systemUsers";
+
+  create({ body }: { body: SystemUserInput }): Promise<SystemUser> {
+    return this.call<SystemUser>({ action: "create", body });
+  }
+
+  update({ id, body }: { id: string; body: SystemUserUpdate }): Promise<SystemUser> {
+    return this.call<SystemUser>({ action: "update", id, body });
+  }
+
+  remove({ id }: { id: string }): Promise<{ id: string }> {
+    return this.call<{ id: string }>({ action: "remove", id });
+  }
+}
+
+class ContentResourceApi<T> extends BaseResource {
+  constructor(protected readonly resource: string) {
+    super();
+  }
+
+  list({ destinationCode }: { destinationCode?: string } = {}): Promise<T[]> {
+    return this.call<T[]>({ action: "list", query: { destinationCode } });
+  }
+
+  create({ body }: { body: object }): Promise<T> {
+    return this.call<T>({ action: "create", body });
+  }
+
+  update({ id, body }: { id: string; body: object }): Promise<T> {
+    return this.call<T>({ action: "update", id, body });
+  }
+
+  remove({ id }: { id: string }): Promise<unknown> {
+    return this.call<unknown>({ action: "remove", id });
+  }
+}
+
+class CircleAdminApi extends BaseResource {
+  protected readonly resource = "circleAdmin";
+
+  posts({ status, type }: { status?: string; type?: string } = {}): Promise<CirclePost[]> {
+    return this.call<CirclePost[]>({ action: "posts", query: { status, type } });
+  }
+
+  setStatus({ id, status }: { id: string; status: "active" | "hidden" }): Promise<CirclePost> {
+    return this.call<CirclePost>({ action: "setStatus", id, body: { status } });
+  }
+
+  removePost({ id }: { id: string }): Promise<unknown> {
+    return this.call<unknown>({ action: "removePost", id });
+  }
+
+  comments({ postId }: { postId?: string } = {}): Promise<CircleComment[]> {
+    return this.call<CircleComment[]>({ action: "comments", query: { postId } });
+  }
+
+  removeComment({ id }: { id: string }): Promise<unknown> {
+    return this.call<unknown>({ action: "removeComment", id });
+  }
+}
+
 export const api = {
   auth: new AuthApi(),
   dashboard: new DashboardApi(),
@@ -216,6 +282,11 @@ export const api = {
   trips: new TripsApi(),
   generationLogs: new GenerationLogsApi(),
   siteConfig: new SiteConfigApi(),
+  systemUsers: new SystemUsersApi(),
+  routes: new ContentResourceApi<RecommendedRoute>("routes"),
+  prompts: new ContentResourceApi<PromptTemplate>("prompts"),
+  attractions: new ContentResourceApi<Attraction>("attractions"),
+  circleAdmin: new CircleAdminApi(),
 };
 
 export type { ListResource };

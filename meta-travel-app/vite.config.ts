@@ -31,7 +31,7 @@ export default defineConfig(({ mode }) => {
       // https://github.com/uni-helper/vite-plugin-uni-pages
       UniHelperPages({
         dts: 'src/uni-pages.d.ts',
-        subPackages: ['src/subTrip', 'src/subUser'],
+        subPackages: ['src/subTrip', 'src/subUser', 'src/subCircle'],
         /**
          * 排除的页面，相对于 dir 和 subPackages
          * @default []

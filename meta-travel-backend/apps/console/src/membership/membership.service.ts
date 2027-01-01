@@ -87,7 +87,7 @@ export class MembershipService {
       throw this.validation();
     }
     const defaults = plans.filter(
-      item => item.code !== MEMBERSHIP_BASE_PLAN_CODE && item.enabled && item.isDefault,
+      (item) => item.code !== MEMBERSHIP_BASE_PLAN_CODE && item.enabled && item.isDefault,
     );
     if (defaults.length !== 1) {
       throw this.validation();
@@ -96,11 +96,11 @@ export class MembershipService {
     await this.dataSource.transaction(async (manager) => {
       const repo = manager.getRepository(MembershipPlan);
       const existing = await repo.find();
-      const byCode = new Map(existing.map(row => [row.code, row]));
+      const byCode = new Map(existing.map((row) => [row.code, row]));
       const incoming = new Set(codes);
       const removed = existing
-        .filter(row => row.code !== MEMBERSHIP_BASE_PLAN_CODE && !incoming.has(row.code))
-        .map(row => row.code);
+        .filter((row) => row.code !== MEMBERSHIP_BASE_PLAN_CODE && !incoming.has(row.code))
+        .map((row) => row.code);
 
       for (const spec of plans) {
         const isBase = spec.code === MEMBERSHIP_BASE_PLAN_CODE;
@@ -119,10 +119,12 @@ export class MembershipService {
       }
 
       if (removed.length > 0) {
-        await manager.getRepository(AppUser).update(
-          { planCode: In(removed) },
-          { planCode: null, plan: UserPlan.free, memberUntil: null },
-        );
+        await manager
+          .getRepository(AppUser)
+          .update(
+            { planCode: In(removed) },
+            { planCode: null, plan: UserPlan.free, memberUntil: null },
+          );
         await repo.delete(removed);
       }
     });
@@ -232,10 +234,9 @@ export class MembershipService {
       if (!(await repo.existsBy({ code }))) {
         throw new CodedError({ code: ErrorCode.COMMON_NOT_FOUND });
       }
-      await manager.getRepository(AppUser).update(
-        { planCode: code },
-        { planCode: null, plan: UserPlan.free, memberUntil: null },
-      );
+      await manager
+        .getRepository(AppUser)
+        .update({ planCode: code }, { planCode: null, plan: UserPlan.free, memberUntil: null });
       await repo.delete({ code });
     });
     return { code };

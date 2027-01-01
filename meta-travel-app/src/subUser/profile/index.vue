@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Group, Level, Pace, Prefs } from '@/api/types'
-import { authApi } from '@/api'
+import { Apis } from '@/api'
 import { useSiteConfigStore } from '@/store/siteConfigStore'
 
 definePage({ name: 'profile' })
@@ -75,10 +75,12 @@ async function savePrefs() {
   }
   prefsSaving.value = true
   try {
-    const updated = await authApi.updatePreferences({
-      group: prefsForm.group,
-      pace: prefsForm.pace,
-      level: prefsForm.level,
+    const updated = await Apis.auth.updatePreferences({
+      data: {
+        group: prefsForm.group,
+        pace: prefsForm.pace,
+        level: prefsForm.level,
+      },
     })
     user.setProfile(updated)
     syncPrefsForm()
@@ -104,7 +106,61 @@ const form = reactive({
   currentPassword: '',
   newPassword: '',
   confirmPassword: '',
+  code: '',
 })
+
+const emailBindEnabled = ref(false)
+const emailDevCode = ref('')
+const emailCooldown = ref(0)
+let cooldownTimer: ReturnType<typeof setInterval> | null = null
+
+function stopCooldown() {
+  if (cooldownTimer) {
+    clearInterval(cooldownTimer)
+    cooldownTimer = null
+  }
+}
+
+onUnmounted(stopCooldown)
+
+async function loadEmailStatus() {
+  try {
+    const status = await Apis.email.getEmailStatus({ meta: { public: true } })
+    emailBindEnabled.value = status.bind_email
+  }
+  catch {
+    emailBindEnabled.value = false
+  }
+}
+
+const emailCodeRequired = computed(() => (
+  emailBindEnabled.value
+  && form.email.trim().toLowerCase() !== (user.profile?.email ?? '').toLowerCase()
+))
+
+async function sendEmailCode() {
+  if (!EMAIL_RE.test(form.email.trim()) || emailCooldown.value > 0) {
+    return
+  }
+  formError.value = ''
+  try {
+    const result = await Apis.email.sendCode({
+      data: { email: form.email.trim(), type: 'bind_email' },
+    })
+    emailDevCode.value = result.devCode ?? ''
+    emailCooldown.value = Math.min(60, Math.max(1, result.expiresIn))
+    stopCooldown()
+    cooldownTimer = setInterval(() => {
+      emailCooldown.value = Math.max(0, emailCooldown.value - 1)
+      if (emailCooldown.value === 0) {
+        stopCooldown()
+      }
+    }, 1000)
+  }
+  catch {
+    // 请求层已提示错误
+  }
+}
 
 const sheetTitle = computed(() => {
   if (editMode.value === 'nickname') {
@@ -142,9 +198,16 @@ function openEdit(mode: Exclude<EditMode, ''>) {
   form.currentPassword = ''
   form.newPassword = ''
   form.confirmPassword = ''
+  form.code = ''
+  emailDevCode.value = ''
+  emailCooldown.value = 0
+  stopCooldown()
   formError.value = ''
   editMode.value = mode
   editOpen.value = true
+  if (mode === 'email') {
+    void loadEmailStatus()
+  }
 }
 
 function closeEdit() {
@@ -156,6 +219,10 @@ function closeEdit() {
   form.currentPassword = ''
   form.newPassword = ''
   form.confirmPassword = ''
+  form.code = ''
+  emailDevCode.value = ''
+  emailCooldown.value = 0
+  stopCooldown()
 }
 
 /** 返回错误文案 key；空串表示通过 */
@@ -176,6 +243,9 @@ function validate(mode: EditMode): string {
     }
     if (!form.currentPassword) {
       return 'auth.currentPasswordRequired'
+    }
+    if (emailCodeRequired.value && form.code.trim().length < 4) {
+      return 'auth.codeRequired'
     }
     return ''
   }
@@ -216,22 +286,32 @@ async function submitEdit() {
   formError.value = ''
   try {
     if (mode === 'nickname') {
-      const updated = await authApi.updateProfile({ nickname: form.nickname.trim() })
+      const updated = await Apis.auth.updateProfile({
+        data: { nickname: form.nickname.trim() },
+        meta: { noAuthRedirect: true },
+      })
       user.setProfile(updated)
       toast.success(i18nText('profile.nicknameUpdated'))
     }
     else if (mode === 'email') {
-      const updated = await authApi.updateEmail({
-        email: form.email.trim(),
-        currentPassword: form.currentPassword,
+      const updated = await Apis.auth.updateEmail({
+        data: {
+          email: form.email.trim(),
+          currentPassword: form.currentPassword,
+          ...(emailCodeRequired.value ? { code: form.code.trim() } : {}),
+        },
+        meta: { noAuthRedirect: true },
       })
       user.setProfile(updated)
       toast.success(i18nText('profile.emailUpdated'))
     }
     else {
-      await authApi.updatePassword({
-        currentPassword: form.currentPassword,
-        newPassword: form.newPassword,
+      await Apis.auth.updatePassword({
+        data: {
+          currentPassword: form.currentPassword,
+          newPassword: form.newPassword,
+        },
+        meta: { noAuthRedirect: true },
       })
       toast.success(i18nText('profile.passwordUpdated'))
     }
@@ -239,6 +319,8 @@ async function submitEdit() {
     form.currentPassword = ''
     form.newPassword = ''
     form.confirmPassword = ''
+    form.code = ''
+    emailDevCode.value = ''
   }
   catch {
     // 请求层已 toast（如当前密码不正确）；保留输入方便修改
@@ -288,7 +370,7 @@ function bindWechatByCode() {
         toast.error(i18nText('auth.wechatBindFailed'))
         return
       }
-      authApi.bindWechat(code)
+      Apis.auth.bindWechat({ data: { code }, meta: { noAuthRedirect: true } })
         .then((updated) => {
           user.setProfile(updated)
           toast.success(i18nText('auth.wechatBound'))
@@ -324,7 +406,7 @@ async function unbindWechat() {
   }
   wechatBusy.value = true
   try {
-    const updated = await authApi.unbindWechat()
+    const updated = await Apis.auth.unbindWechat({ meta: { noAuthRedirect: true } })
     user.setProfile(updated)
     toast.success(i18nText('auth.wechatUnbound'))
   }
@@ -567,6 +649,31 @@ function logout() {
           confirm-type="done"
           @input="formError = ''"
         >
+        <template v-if="emailCodeRequired">
+          <text class="form__label form__label--gap">{{ i18nText('auth.code') }}</text>
+          <view class="form__code-row">
+            <input
+              v-model="form.code"
+              class="form__input"
+              type="number"
+              :placeholder="i18nText('auth.codePlaceholder')"
+              placeholder-style="color: #8A8A8F"
+              :maxlength="6"
+              confirm-type="done"
+              @input="formError = ''"
+            >
+            <view
+              class="form__code-btn"
+              :class="{ 'form__code-btn--disabled': emailCooldown > 0 }"
+              @click="sendEmailCode"
+            >
+              {{ emailCooldown > 0 ? i18nText('auth.codeResendIn', { seconds: emailCooldown }) : i18nText('auth.sendCode') }}
+            </view>
+          </view>
+          <text v-if="emailDevCode" class="form__hint">
+            {{ i18nText('auth.devCodeHint', { code: emailDevCode }) }}
+          </text>
+        </template>
       </view>
 
       <view v-else-if="editMode === 'password'" class="form">
@@ -828,6 +935,33 @@ function logout() {
     background: var(--nc-canvas);
     border: 1px solid var(--nc-line);
     border-radius: 12px;
+  }
+
+  &__code-row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+
+  &__code-btn {
+    flex-shrink: 0;
+    padding: 0 12px;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 46px;
+    color: var(--nc-ink);
+    background: var(--nc-mist);
+    border: 1px solid var(--nc-line);
+    border-radius: 12px;
+
+    &--disabled { opacity: 0.5; }
+  }
+
+  &__hint {
+    display: block;
+    margin-top: 6px;
+    font-size: 11px;
+    color: var(--nc-fog);
   }
 
   &__error {

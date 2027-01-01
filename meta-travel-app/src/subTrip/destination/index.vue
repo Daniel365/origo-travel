@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { ContentAttraction, ContentPrompt, ContentRoute, DestinationBrief } from '@/api/types'
-import { contentApi, destinationApi } from '@/api'
+import { Apis } from '@/api'
 import { useSiteConfigStore } from '@/store/siteConfigStore'
 
 definePage({
@@ -40,9 +40,9 @@ async function load() {
   try {
     const params = { destinationCode: destinationCode.value || undefined }
     const [nextRoutes, nextPrompts, nextAttractions] = await Promise.all([
-      contentApi.listRoutes(params.destinationCode),
-      contentApi.listPrompts(params),
-      contentApi.listAttractions(params),
+      Apis.content.listRoutes({ params, meta: { silent: true } }),
+      Apis.content.listPrompts({ params, meta: { silent: true } }),
+      Apis.content.listAttractions({ params, meta: { silent: true } }),
     ])
     routes.value = nextRoutes
     prompts.value = nextPrompts
@@ -59,7 +59,7 @@ async function load() {
 onShow(async () => {
   if (!destinations.value.length) {
     try {
-      destinations.value = await destinationApi.list()
+      destinations.value = await Apis.destinations.list({ params: {}, meta: { silent: true } })
     }
     catch {
       // 筛选项失败不影响内容列表

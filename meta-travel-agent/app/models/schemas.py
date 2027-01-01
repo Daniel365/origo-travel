@@ -7,7 +7,7 @@ Draft* 是 provider 的原始产出：没有 id / index / startTime，由 PlanVa
 
 from datetime import date
 from enum import StrEnum
-from typing import Annotated, List, Optional
+from typing import Annotated, Dict, List, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
@@ -92,11 +92,24 @@ class DestinationKb(CamelModel):
     rainy_months: List[Annotated[int, Field(ge=1, le=12)]] = Field(default_factory=list)
 
 
+class AiConfig(CamelModel):
+    """backend 透传的 AI 运行时配置（每次生成随请求体下发，被 HMAC 签名覆盖）"""
+
+    provider: str = Field(min_length=1, max_length=32)
+    api_key: Optional[str] = Field(default=None, max_length=512)
+    api_base: Optional[str] = Field(default=None, max_length=512)
+    model: Optional[str] = Field(default=None, max_length=128)
+    timeout: Optional[float] = Field(default=None, ge=5, le=600)
+    temperature: Optional[float] = Field(default=None, ge=0, le=2)
+
+
 class PlanRequest(CamelModel):
     query: str = Field(min_length=1, max_length=200)
     start_date: date
     prefs: Prefs
     destination: DestinationKb
+    # 缺省时回落 agent 自身 env 配置（兼容旧部署）
+    ai_config: Optional[AiConfig] = None
 
 
 # ==================== 行程 ====================
@@ -170,3 +183,35 @@ class PlanResult(CamelModel):
     days: List[TripDay]
     provider: str
     model: str
+
+
+# ==================== 内容审核 ====================
+
+
+class AuditRequest(CamelModel):
+    scene: str = Field(default="default", max_length=64)
+    fields: Dict[str, str] = Field(default_factory=dict)
+    request_id: Optional[str] = Field(default=None, alias="requestId", max_length=128)
+    mode: Optional[str] = Field(default=None, max_length=16)
+
+
+class AuditHit(CamelModel):
+    field: str
+    word: str
+    risk_type: str
+    level: str
+    rule: Optional[str] = None
+
+
+class AuditResult(CamelModel):
+    decision: str
+    risk_level: str = "none"
+    risk_type: Optional[str] = None
+    hits: List[AuditHit] = Field(default_factory=list)
+    matched_words: List[str] = Field(default_factory=list)
+    matched_rules: List[str] = Field(default_factory=list)
+    words_version: str = ""
+    latency_ms: int = 0
+    mode: str = "rule"
+    ai_used: bool = False
+    error: Optional[str] = None

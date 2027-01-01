@@ -44,7 +44,9 @@
     "check:list": "node scripts/check.mjs --list",
     "check:fix": "node scripts/check.mjs --fix",
     "status": "node scripts/status.mjs",
-    "gen:api": "node meta-travel-backend/scripts/gen-api-globals.mjs"
+    "gen:api": "pnpm --dir meta-travel-app gen:api && pnpm --dir meta-travel-console gen:api",
+    "gen:api:app": "pnpm --dir meta-travel-app gen:api",
+    "gen:api:console": "pnpm --dir meta-travel-console gen:api"
   },
   "keywords": [
     "metatravel",

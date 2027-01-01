@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import type { CirclePost } from '@/api/types'
-import { circleApi } from '@/api'
+import { Apis } from '@/api'
 import CirclePostCard from '@/components/CirclePostCard.vue'
 import { localeManager } from '@/locales'
 import { useSiteConfigStore } from '@/store/siteConfigStore'
+import { useUserStore } from '@/store/userStore'
 import { handleApiResults } from '@/utils/pluginMethod/apiUtils'
 
 definePage({
@@ -15,6 +16,9 @@ type Tab = 'all' | 'favorites' | string
 
 const router = useRouter()
 const siteConfig = useSiteConfigStore()
+const user = useUserStore()
+const isGuest = computed(() => !user.isLoggedIn)
+const guestLimit = ref(3)
 const tab = ref<Tab>('all')
 const keyword = ref('')
 const posts = ref<CirclePost[]>([])
@@ -29,7 +33,7 @@ const tabs = computed(() => [
     key: option.code as Tab,
     label: option.label[localeManager.current] || option.code,
   })),
-  { key: 'favorites' as Tab, label: i18nText('circles.tabs.favorites') },
+  ...(isGuest.value ? [] : [{ key: 'favorites' as Tab, label: i18nText('circles.tabs.favorites') }]),
 ])
 
 async function load(reset = true) {
@@ -39,17 +43,27 @@ async function load(reset = true) {
     page.value = 1
     posts.value = []
   }
+  // 未登录不请求收藏等需登录接口，只展示后端限流后的公开动态
+  if (isGuest.value && tab.value === 'favorites') {
+    loading.value = false
+    failed.value = false
+    hasMore.value = false
+    return
+  }
   loading.value = true
   failed.value = false
   await handleApiResults({
     api: () => tab.value === 'favorites'
-      ? circleApi.listFavorites({ page: page.value, pageSize: 12 })
-      : circleApi.listPosts({
-          type: tab.value === 'all' ? undefined : tab.value,
-          keyword: keyword.value.trim() || undefined,
-          page: page.value,
-          pageSize: 12,
-          sort: 'latest',
+      ? Apis.circle.listFavorites({ params: { page: page.value, pageSize: 12 }, meta: { silent: true } })
+      : Apis.circle.listPosts({
+          params: {
+            type: tab.value === 'all' ? undefined : tab.value,
+            keyword: keyword.value.trim() || undefined,
+            page: page.value,
+            pageSize: 12,
+            sort: 'latest',
+          },
+          meta: { silent: true },
         }),
     showLoading: (val: boolean) => (loading.value = val),
     onSuccess: (res) => {
@@ -57,22 +71,38 @@ async function load(reset = true) {
       if (!result)
         return
       posts.value = reset ? result.items : [...posts.value, ...result.items]
-      hasMore.value = result.page * result.pageSize < result.total
+      if (result.guestLimit)
+        guestLimit.value = result.guestLimit
+      hasMore.value = !isGuest.value && result.page * result.pageSize < result.total
     },
     onError: () => (failed.value = true),
   })
 }
 
 function loadMore() {
-  if (!hasMore.value || loading.value)
+  if (isGuest.value || !hasMore.value || loading.value)
     return
   page.value += 1
   void load(false)
 }
 
 onShow(() => {
+  // 详情页点击话题后，带回列表按该话题筛选
+  const pendingTopic = uni.getStorageSync('circlePendingTopic')
+  if (pendingTopic) {
+    uni.removeStorageSync('circlePendingTopic')
+    keyword.value = String(pendingTopic).replace(/^#/, '')
+    tab.value = 'all'
+  }
   void load()
 })
+
+function searchTopic(tag: string) {
+  // 查询串里的 # 会被当成 URL fragment 截掉，关键词只带话题文字；正文里含 #话题 仍能命中
+  keyword.value = tag.replace(/^#/, '')
+  tab.value = 'all'
+  void load()
+}
 
 function syncPost(updated: CirclePost) {
   const index = posts.value.findIndex(item => item.id === updated.id)
@@ -85,11 +115,10 @@ async function toggleLike(post: CirclePost) {
   post.likedByMe = !post.likedByMe
   post.likeCount += post.likedByMe ? 1 : -1
   await handleApiResults({
-    api: () => circleApi.like(post.id, prev.likedByMe),
-    onSuccess: (res) => {
-      if (res.success)
-        syncPost({ ...post })
-    },
+    api: () => (prev.likedByMe
+      ? Apis.circle.unlike({ pathParams: { id: post.id } })
+      : Apis.circle.like({ pathParams: { id: post.id } })),
+    onSuccess: () => syncPost({ ...post }),
     onError: () => Object.assign(post, prev),
   })
 }
@@ -99,31 +128,50 @@ async function toggleFavorite(post: CirclePost) {
   post.favoritedByMe = !post.favoritedByMe
   post.favoriteCount += post.favoritedByMe ? 1 : -1
   await handleApiResults({
-    api: () => circleApi.favorite(post.id, prev.favoritedByMe),
-    onSuccess: (res) => {
-      if (res.success && tab.value === 'favorites' && !post.favoritedByMe) {
+    api: () => (prev.favoritedByMe
+      ? Apis.circle.unfavorite({ pathParams: { id: post.id } })
+      : Apis.circle.favorite({ pathParams: { id: post.id } })),
+    onSuccess: () => {
+      if (tab.value === 'favorites' && !post.favoritedByMe)
         posts.value = posts.value.filter(item => item.id !== post.id)
-      }
     },
     onError: () => Object.assign(post, prev),
   })
 }
 
 async function remove(post: CirclePost) {
-  const confirmed = await uni.showModal({ content: i18nText('circles.deleteConfirm') })
-  if (!confirmed.confirm)
-    return
-  await handleApiResults({
-    api: () => circleApi.deletePost(post.id),
-    onSuccess: (res) => {
-      if (res.success)
-        posts.value = posts.value.filter(item => item.id !== post.id)
+  useGlobalDialog().confirm({
+    title: i18nText('common.delete'),
+    msg: i18nText('circles.deleteConfirm'),
+    confirmButtonText: i18nText('common.delete'),
+    cancelButtonText: i18nText('common.cancel'),
+    success: () => {
+      void handleApiResults({
+        api: () => Apis.circle.deletePost({ pathParams: { id: post.id } }),
+        onSuccess: () => (posts.value = posts.value.filter(item => item.id !== post.id)),
+      })
     },
   })
 }
 
 function goTrip(tripId: string) {
-  router.push({ name: 'tripDetail', params: { id: tripId } })
+  if (isGuest.value) {
+    goLogin()
+    return
+  }
+  router.push({ name: 'trip', params: { id: tripId } })
+}
+
+function goLogin() {
+  router.push({ name: 'login' })
+}
+
+function goPublish() {
+  if (isGuest.value) {
+    goLogin()
+    return
+  }
+  router.push({ name: 'circlePublish' })
 }
 </script>
 
@@ -150,7 +198,7 @@ function goTrip(tripId: string) {
           @search="load()"
           @clear="load()"
         />
-        <view class="circles__publish" @click="router.push({ name: 'circlePublish' })">
+        <view class="circles__publish" @click="goPublish">
           <wd-icon name="plus" size="16px" />
           <text>{{ i18nText('circles.publish') }}</text>
         </view>
@@ -181,7 +229,7 @@ function goTrip(tripId: string) {
       </view>
       <view v-else-if="!posts.length" class="circles__state">
         <text>{{ i18nText('circles.empty') }}</text>
-        <view class="nc-link" @click="router.push({ name: 'circlePublish' })">
+        <view class="nc-link" @click="goPublish">
           <text>{{ i18nText('circles.publish') }}</text>
         </view>
       </view>
@@ -199,11 +247,20 @@ function goTrip(tripId: string) {
             @comment="id => router.push({ name: 'circleDetail', params: { id }, query: { comment: '1' } })"
             @remove="remove"
             @trip="goTrip"
+            @topic="searchTopic"
           />
         </view>
-        <view v-if="hasMore" class="circles__more nc-link" @click="loadMore">
+        <view v-if="hasMore && !isGuest" class="circles__more nc-link" @click="loadMore">
           <text>{{ loading ? i18nText('common.loading') : i18nText('common.loadMore') }}</text>
         </view>
+        <nc-empty
+          v-if="isGuest"
+          icon="user"
+          :title="i18nText('circles.guestLimitTitle')"
+          :description="i18nText('circles.guestLimitDesc', { n: guestLimit })"
+          :action="i18nText('circles.goLogin')"
+          @action="goLogin"
+        />
       </template>
     </view>
   </view>
@@ -219,8 +276,10 @@ function goTrip(tripId: string) {
     --wot-search-input-height: 38px;
     --wot-search-input-radius: 999px;
     --wot-search-input-bg: #fff;
+    --wot-search-cover-bg: #fff;
     --wot-search-input-font-size: 12.5px;
     --wot-search-field-padding: 0 12px;
+    --wot-search-block-margin-right: 0;
     min-width: 0;
   }
   &__search-box {

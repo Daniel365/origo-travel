@@ -159,7 +159,7 @@ export const membershipApi = {
 
 ## 6. Console 前端要求（`travel-companion-console`）
 
-- `src/api/endpoints.ts` 增加：
+- `src/api/apiDefinitions.ts`（由 `alova gen` 生成）增加：
   - `membership.plans` GET `/membership/plans`
   - `membership.savePlan` PUT `/membership/plans/:code`（调用时 id 传 code）
   - `membership.benefits` GET `/membership/benefits`

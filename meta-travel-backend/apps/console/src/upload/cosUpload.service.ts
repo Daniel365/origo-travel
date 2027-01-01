@@ -19,7 +19,13 @@ const ALLOWED_EXTENSIONS = new Set(['jpg', 'jpeg', 'png', 'webp', 'gif', 'avif']
 /** 参照 shen-quan TencentCosProvider：管理端前端持 STS 临时密钥直传 COS，服务端不下发长期密钥。 */
 @Injectable()
 export class CosUploadService {
-  generateConfig({ fileName = 'cover.jpg', folder = 'covers' }: { fileName?: string; folder?: string }): Promise<CosUploadConfig> {
+  generateConfig({
+    fileName = 'cover.jpg',
+    folder = 'covers',
+  }: {
+    fileName?: string;
+    folder?: string;
+  }): Promise<CosUploadConfig> {
     const secretId = process.env.COS_SECRET_ID?.trim() || '';
     const secretKey = process.env.COS_SECRET_KEY?.trim() || '';
     const bucket = process.env.COS_BUCKET?.trim() || '';
@@ -31,7 +37,9 @@ export class CosUploadService {
       ['COS_BUCKET', bucket],
       ['COS_REGION', region],
       ['COS_APP_ID', appId],
-    ].filter(([, value]) => !value).map(([key]) => key);
+    ]
+      .filter(([, value]) => !value)
+      .map(([key]) => key);
     if (missing.length > 0) {
       throw new Error(`COS 未配置（缺少 ${missing.join('、')}），封面暂不可上传`);
     }

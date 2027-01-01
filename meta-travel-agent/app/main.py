@@ -12,6 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.api.audit import router as audit_router
 from app.api.plan import router as plan_router
 from app.config import settings
 from app.constants import API_PREFIX, HTTP_STATUS_CODES, ErrorCode
@@ -93,6 +94,7 @@ async def log_requests(request: Request, call_next):
 
 
 app.include_router(plan_router, prefix=API_PREFIX)
+app.include_router(audit_router, prefix=API_PREFIX)
 
 
 @app.get("/health")

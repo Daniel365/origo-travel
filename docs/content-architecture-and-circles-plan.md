@@ -233,9 +233,9 @@ TabBar 从 3 项扩展为 4 项：`首页 / 行程 / 圈子 / 我的`（`src/pag
 
 ### 8.1 登录 500
 
-**根因不是业务代码**：Docker Desktop daemon 未运行，`tc-postgres`(54320) / `tc-redis`(63790) 容器停着，`AuthService` 查询用户或 `QuotaService`/`AttemptLimiter` 访问 Redis 时抛未捕获异常，被全局异常过滤器包装成 `COMMON_INTERNAL_ERROR`。
+**根因不是业务代码**：PostgreSQL(54320) / Redis(63790) 未运行，`AuthService` 查询用户或 `QuotaService`/`AttemptLimiter` 访问 Redis 时抛未捕获异常，被全局异常过滤器包装成 `COMMON_INTERNAL_ERROR`。
 
-**处置**：启动 Docker Desktop → `docker compose -f meta-travel-backend/docker-compose.local.yml up -d`。复测：错误密码返回 401 `AUTH_INVALID_CREDENTIALS`，注册+登录返回 200。**不做假修复**（不加吞异常兜底把 500 变 401）。
+**处置**：拉起本机原生 PostgreSQL(54320) / Redis(63790)（数据目录 `~/.local/share/meta-travel/`），本地开发不启 Docker。复测：错误密码返回 401 `AUTH_INVALID_CREDENTIALS`，注册+登录返回 200。**不做假修复**（不加吞异常兜底把 500 变 401）。
 
 **顺带修复的真 bug**：`CirclePageQueryDto.page` / `pageSize` 缺 `@Type(() => Number)`，query string 到 class-validator 仍是字符串，`@IsInt()` 拒掉 `page=1`，导致圈子页一直显示「内容暂时没加载出来」。补 `@Type(() => Number)` 后 `GET /api/v1/circle/posts?page=1&pageSize=12` 正常。
 

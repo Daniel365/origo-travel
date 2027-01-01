@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import type { ContentPrompt, ContentRoute, Group, Level, Pace, PreferenceOption, Prefs, TripSummary } from '@/api/types'
-import { contentApi, tripApi } from '@/api'
+import type { GeneratePayload, GenerateProgressEvent, GenerateTaskState } from '@/utils/generateStream'
+import { ApiError, Apis, errorText } from '@/api'
 import { localeManager } from '@/locales'
 import { useSiteConfigStore } from '@/store/siteConfigStore'
+import { fetchGenerateState, GenerateStreamError, isAbortError, streamGenerate } from '@/utils/generateStream'
+import { onSocketEvent } from '@/utils/socket'
 
 definePage({
   name: 'home',
@@ -17,7 +20,6 @@ const DEFAULT_PREFS: Prefs = { group: 'couple', pace: 'normal', level: 'mid', in
 const router = useRouter()
 const user = useUserStore()
 const siteConfig = useSiteConfigStore()
-const loading = useGlobalLoading()
 const toast = useGlobalToast()
 
 const query = ref('')
@@ -30,7 +32,31 @@ const prefs = reactive<Prefs>({ ...DEFAULT_PREFS, interests: [] })
 const routes = ref<ContentRoute[]>([])
 const prompts = ref<ContentPrompt[]>([])
 const generating = ref(false)
+const genProgress = ref({ percent: 0, stage: 'parsing', aiAssist: false })
 const recent = ref<TripSummary | null>(null)
+let abortController: AbortController | null = null
+let activeTaskId = ''
+let stopProgressSocket: (() => void) | null = null
+/** 结果是否已被某条通道（SSE 结果 / 状态回查 / Socket 重连同步）消费，防止重复跳转 */
+let finishHandled = false
+const RECOVER_POLL_MS = 1500
+const RECOVER_TIMEOUT_MS = 120_000
+
+const GEN_STAGE_KEYS: Record<string, string> = {
+  parsing: 'home.genParsing',
+  kb_match: 'home.genMatching',
+  ai_generating: 'home.genAiAssist',
+  assembling: 'home.genAssembling',
+  validating: 'home.genValidating',
+  saving: 'home.genSaving',
+  done: 'home.genDone',
+}
+
+const genStageText = computed(() => {
+  const { stage, aiAssist } = genProgress.value
+  const key = (aiAssist && stage === 'ai_generating' ? 'home.genAiAssist' : GEN_STAGE_KEYS[stage]) || 'home.genParsing'
+  return i18nText(key)
+})
 
 const startLabel = computed(() => {
   const date = new Date(startDate.value)
@@ -66,7 +92,7 @@ onShow(async () => {
         syncPrefs()
       }
     })
-    tripApi.list(1, 1).then((result) => {
+    Apis.trips.list({ params: { page: 1, pageSize: 1 } }).then((result) => {
       recent.value = result.list[0] || null
     }).catch(() => {
       // 最近行程只是快捷入口，失败不影响首页
@@ -76,14 +102,14 @@ onShow(async () => {
     recent.value = null
   }
   if (!routes.value.length) {
-    contentApi.listRoutes().then((data) => {
+    Apis.content.listRoutes({ params: {}, meta: { silent: true } }).then((data) => {
       routes.value = data
     }).catch(() => {
       // 推荐路线只用于灵感，失败不影响首页
     })
   }
   if (!prompts.value.length) {
-    contentApi.listPrompts().then((data) => {
+    Apis.content.listPrompts({ params: {}, meta: { silent: true } }).then((data) => {
       prompts.value = data
     }).catch(() => {
       // 灵感提示词只用于灵感，失败不影响首页
@@ -109,6 +135,9 @@ function fillExample(value: string) {
 }
 
 function openQuestions() {
+  if (generating.value) {
+    return
+  }
   if (!query.value.trim()) {
     toast.warning(i18nText('home.queryRequired'))
     return
@@ -130,29 +159,232 @@ function useDefaults() {
   generate()
 }
 
+function createTaskId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID()
+  }
+  return `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`
+}
+
+function resetProgress() {
+  genProgress.value = { percent: 0, stage: 'parsing', aiAssist: false }
+}
+
+function applyProgress(event: GenerateProgressEvent) {
+  const percent = Number.isFinite(event.progress)
+    ? Math.min(100, Math.max(0, Math.round(event.progress)))
+    : genProgress.value.percent
+  const stage = event.stage || genProgress.value.stage
+  genProgress.value = {
+    percent,
+    stage,
+    aiAssist: Boolean(event.aiAssist) || stage === 'ai_generating' || genProgress.value.aiAssist,
+  }
+}
+
+/** 取消生成或页面卸载时中断流并复位状态 */
+function abortGenerate() {
+  const controller = abortController
+  abortController = null
+  controller?.abort()
+  generating.value = false
+  resetProgress()
+}
+
 async function generate() {
   if (generating.value) {
     return
   }
+  if (!user.token) {
+    router.push({ name: 'login' })
+    return
+  }
   showQuestions.value = false
   generating.value = true
-  loading.loading({ msg: i18nText('home.generating') })
-  try {
-    const trip = await tripApi.generate({
-      query: query.value.trim(),
-      startDate: toDateString(new Date(startDate.value)),
-      prefs: { ...prefs },
-    })
-    router.push({ name: 'trip', params: { id: trip.id } })
+  resetProgress()
+  const controller = new AbortController()
+  abortController = controller
+  const taskId = createTaskId()
+  activeTaskId = taskId
+  finishHandled = false
+  const payload: GeneratePayload = {
+    query: query.value.trim(),
+    startDate: toDateString(new Date(startDate.value)),
+    prefs: { ...prefs },
   }
-  catch {
-    // 错误提示由请求层统一处理
+  try {
+    const result = await streamGenerate({
+      payload,
+      token: user.token,
+      taskId,
+      signal: controller.signal,
+      onProgress: (event) => {
+        if (abortController !== controller) {
+          return
+        }
+        applyProgress(event)
+      },
+    })
+    if (abortController !== controller || finishHandled) {
+      return
+    }
+    finishHandled = true
+    router.push({ name: 'trip', params: { id: result.trip.id } })
+  }
+  catch (error) {
+    if (abortController !== controller || isAbortError(error)) {
+      return
+    }
+    // 非 H5 回退走请求层，错误提示已由 handlers 统一弹出，避免重复 toast
+    if (error instanceof ApiError) {
+      return
+    }
+    const code = error instanceof GenerateStreamError ? error.code : 'UNKNOWN'
+    // SSE 断线（网络错误 / 流被代理或网关提前切断）：服务端任务仍在继续，改为按 taskId 回查
+    if ((code === 'NETWORK_ERROR' || code === 'UNKNOWN') && !finishHandled) {
+      const handled = await recoverGeneration(taskId, controller)
+      if (handled || abortController !== controller) {
+        return
+      }
+    }
+    const message = error instanceof Error ? error.message.trim() : ''
+    toast.error(message || errorText(code))
   }
   finally {
-    loading.close()
-    generating.value = false
+    if (abortController === controller) {
+      abortController = null
+      activeTaskId = ''
+      generating.value = false
+      resetProgress()
+    }
   }
 }
+
+function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms)
+  })
+}
+
+/**
+ * 读取一次服务端任务状态并同步到界面。
+ * 返回 'running' 继续轮询；'done' / 'error' / 'gone' 结束；'invalid' 本次查询失败可重试。
+ */
+async function syncTaskState(
+  taskId: string,
+  controller: AbortController,
+): Promise<'running' | 'done' | 'error' | 'gone' | 'invalid'> {
+  const state: GenerateTaskState | null = await fetchGenerateState({ token: user.token, taskId })
+  if (abortController !== controller) {
+    return 'gone'
+  }
+  if (!state) {
+    return 'invalid'
+  }
+  if (state.taskId && state.taskId !== taskId) {
+    return 'gone'
+  }
+  if (state.status === 'running') {
+    applyProgress({
+      taskId,
+      stage: state.stage || 'parsing',
+      progress: state.progress ?? genProgress.value.percent,
+      aiAssist: state.aiAssist,
+      destination: state.destination,
+      message: state.message,
+    })
+    return 'running'
+  }
+  if (state.status === 'done') {
+    if (!state.tripId) {
+      return 'gone'
+    }
+    if (!finishHandled) {
+      finishHandled = true
+      applyProgress({ taskId, stage: 'done', progress: 100, aiAssist: state.aiAssist })
+      router.push({ name: 'trip', params: { id: state.tripId } })
+    }
+    return 'done'
+  }
+  if (state.status === 'error') {
+    if (!finishHandled) {
+      finishHandled = true
+      toast.error(state.message || errorText(state.code || 'UNKNOWN'))
+    }
+    return 'error'
+  }
+  return 'gone'
+}
+
+/** 生成中 SSE 断开：轮询任务状态直到出结果 / 明确失败 / 超时；返回 true 表示已接管本次错误提示或跳转 */
+async function recoverGeneration(taskId: string, controller: AbortController): Promise<boolean> {
+  const deadline = Date.now() + RECOVER_TIMEOUT_MS
+  let sawTask = false
+  while (Date.now() < deadline) {
+    if (abortController !== controller) {
+      return true
+    }
+    const status = await syncTaskState(taskId, controller)
+    if (abortController !== controller) {
+      return true
+    }
+    if (status === 'done' || status === 'error') {
+      return true
+    }
+    if (status === 'running') {
+      sawTask = true
+    }
+    if (status === 'gone') {
+      // 任务从未登记：交回原错误提示；登记过又消失（过期/被清理）：按超时失败处理
+      if (sawTask) {
+        toast.error(errorText('UNKNOWN'))
+        return true
+      }
+      return false
+    }
+    await wait(RECOVER_POLL_MS)
+  }
+  if (abortController !== controller) {
+    return true
+  }
+  if (sawTask) {
+    toast.error(errorText('UNKNOWN'))
+    return true
+  }
+  return false
+}
+
+/** 通过 Socket.IO 订阅 AI 行程生成进度：H5 的 SSE 为主通道，Socket 作为实时冗余 / 非 H5 回退时的进度来源 */
+onMounted(() => {
+  const offProgress = onSocketEvent<GenerateProgressEvent>('ai:generate:progress', (event) => {
+    if (!generating.value || !activeTaskId) {
+      return
+    }
+    if (event.taskId && event.taskId !== activeTaskId) {
+      return
+    }
+    applyProgress(event)
+  })
+  // Socket 重连成功（如网络恢复 / 页面从后台回前台）：按 taskId 对齐一次任务状态，补齐断开期间丢失的事件
+  const offEstablished = onSocketEvent('connection:established', () => {
+    if (!generating.value || !activeTaskId || !abortController) {
+      return
+    }
+    const controller = abortController
+    void syncTaskState(activeTaskId, controller)
+  })
+  stopProgressSocket = () => {
+    offProgress()
+    offEstablished()
+  }
+})
+
+onUnmounted(() => {
+  stopProgressSocket?.()
+  stopProgressSocket = null
+  abortGenerate()
+})
+onUnload(abortGenerate)
 
 function openRecent() {
   if (recent.value) {
@@ -256,9 +488,31 @@ function useDefaultInspiration() {
           <text>{{ travelersLabel }}</text>
         </view>
         <view class="home__cta">
-          <nc-button size="small" :loading="generating" @click="openQuestions">
+          <nc-button size="small" :loading="generating" :disabled="generating" @click="openQuestions">
             {{ i18nText('home.generateCta') }}
           </nc-button>
+        </view>
+      </view>
+      <view v-if="generating" class="home__gen">
+        <view class="home__gen-head">
+          <text class="home__gen-stage">
+            {{ genStageText }}
+          </text>
+          <text class="home__gen-percent">
+            {{ genProgress.percent }}%
+          </text>
+        </view>
+        <wd-progress
+          :percentage="genProgress.percent"
+          :hide-text="true"
+          :duration="10"
+          color="#111111"
+          custom-class="home__gen-bar"
+        />
+        <view class="home__gen-foot">
+          <view class="home__gen-cancel" @click="abortGenerate">
+            {{ i18nText('home.genCancel') }}
+          </view>
         </view>
       </view>
     </view>
@@ -272,22 +526,54 @@ function useDefaultInspiration() {
           </text>
           <view class="nc-link" @click="goTrips">
             <text>{{ i18nText('home.viewTrips') }}</text>
+            <wd-icon name="arrow-right" size="13px" />
           </view>
         </view>
-        <view v-if="recent" class="home__recent-link" @click="openRecent">
-          <text class="home__recent-link-label">
-            {{ i18nText('home.continue') }}
-          </text>
-          <text class="home__recent-link-title">
-            {{ recent.title }}
-          </text>
-          <wd-icon name="arrow-right" size="16px" />
+        <!-- 对齐 Figma 03 首页「继续规划」卡：圆形封面 + 标题/日期/状态胶囊 + 墨色圆形箭头 -->
+        <view v-if="recent" class="home__recent" @click="openRecent">
+          <view class="home__recent-thumb">
+            <image
+              class="home__recent-img"
+              :src="siteConfig.coverOr('tripCardCover', tripCover(recent.destinationCode))"
+              mode="aspectFill"
+            />
+          </view>
+          <view class="home__recent-body">
+            <text class="home__recent-title">
+              {{ recent.title }}
+            </text>
+            <text class="home__recent-date">
+              {{ tripDateRange(recent.startDate, recent.days) }}
+            </text>
+            <view class="home__recent-tags">
+              <text class="home__recent-pill">
+                {{ tripStatusText(recent.startDate, recent.days) }}
+              </text>
+              <text v-if="recent.wedding" class="home__recent-warn">
+                {{ i18nText('trip.wedding') }}
+              </text>
+            </view>
+          </view>
+          <view class="home__recent-arrow">
+            <wd-icon name="arrow-right" size="20px" />
+          </view>
         </view>
-        <view v-else class="home__recent-link home__recent-link--empty" @click="focusInput">
-          <text class="home__recent-link-title">
-            {{ i18nText('home.noTrip') }} · {{ i18nText('home.noTripHint') }}
-          </text>
-          <wd-icon name="arrow-right" size="16px" />
+        <!-- 无行程时沿用同一张卡的版式，不退化成一行裸文字 -->
+        <view v-else class="home__recent home__recent--empty" @click="focusInput">
+          <view class="home__recent-thumb home__recent-thumb--empty">
+            <wd-icon name="plus" size="22px" />
+          </view>
+          <view class="home__recent-body">
+            <text class="home__recent-title">
+              {{ i18nText('home.noTrip') }}
+            </text>
+            <text class="home__recent-date home__recent-date--wrap">
+              {{ i18nText('home.noTripHint') }}
+            </text>
+          </view>
+          <view class="home__recent-arrow">
+            <wd-icon name="arrow-right" size="20px" />
+          </view>
         </view>
       </view>
 
@@ -562,54 +848,179 @@ function useDefaultInspiration() {
   &__cta { margin-left: auto; }
   &__cta :deep(.nc-button.wd-button) { min-width: 116px; height: 38px; padding: 0 15px; font-size: 13px; }
 
-  &__recent-link {
-    display: flex;
-    gap: 10px;
-    align-items: center;
-    min-height: 52px;
-    padding: 12px 14px;
-    color: var(--nc-ink);
-    background: #fff;
-    border: 1px solid var(--nc-line);
-    border-radius: 8px;
-    box-shadow: var(--nc-shadow-card);
+  &__gen {
+    padding: 12px 2px 2px;
+    margin-top: 12px;
+    border-top: 1px solid var(--nc-line);
   }
 
-  &__recent-link-label {
+  &__gen-head {
+    display: flex;
+    gap: 10px;
+    align-items: baseline;
+    justify-content: space-between;
+  }
+
+  &__gen-stage {
+    flex: 1;
+    min-width: 0;
+    font-size: 12.5px;
+    font-weight: 500;
+    line-height: 1.5;
+    color: var(--nc-ink);
+    word-break: break-word;
+  }
+
+  &__gen-percent {
     flex: 0 0 auto;
-    padding: 3px 8px;
-    font-size: 10.5px;
+    font-family: var(--nc-font-num);
+    font-size: 13px;
     font-weight: 600;
-    color: #fff;
-    background: var(--nc-ink);
+    color: var(--nc-ink);
+  }
+
+  &__gen-bar {
+    margin-top: 8px;
+    --wot-progress-bg: #ECECEF;
+    --wot-progress-color: #111111;
+    --wot-progress-bar-height: 6px;
+    --wot-progress-radius: 999px;
+  }
+
+  &__gen-foot {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 10px;
+  }
+
+  &__gen-cancel {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 30px;
+    padding: 0 14px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--nc-fog);
+    background: var(--nc-mist);
     border-radius: 999px;
   }
 
-  &__recent-link-title {
+  &__gen-cancel:active { opacity: 0.7; }
+
+  &__recent {
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    padding: 12px 14px 12px 12px;
+    color: var(--nc-ink);
+    background: #fff;
+    border: 1px solid var(--nc-line);
+    border-radius: 24px;
+    box-shadow: var(--nc-shadow-card);
+  }
+
+  &__recent-thumb {
+    flex: 0 0 auto;
+    width: 70px;
+    height: 70px;
+    overflow: hidden;
+    background: var(--nc-canvas);
+    border: 3px solid #fff;
+    border-radius: 50%;
+    box-shadow: 0 0 0 1px rgba(17, 17, 17, 0.06), 0 6px 14px rgba(17, 17, 17, 0.16);
+  }
+
+  &__recent-img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+  }
+
+  &__recent-thumb--empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--nc-ink);
+    background: var(--nc-canvas);
+  }
+
+  &__recent-body {
     flex: 1;
     min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  &__recent-title {
     overflow: hidden;
     font-family: var(--nc-font-serif);
-    font-size: 15px;
+    font-size: 17px;
     font-weight: 700;
+    line-height: 1.35;
+    color: var(--nc-ink);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  &__recent-link--empty {
-    min-height: 44px;
-    padding: 8px 2px;
+  &__recent-date {
+    overflow: hidden;
+    font-size: 11.5px;
+    line-height: 1.5;
     color: var(--nc-fog);
-    background: transparent;
-    border: none;
-    box-shadow: none;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
-  &__recent-link--empty .home__recent-link-title {
-    font-family: inherit;
-    font-size: 12.5px;
-    font-weight: 400;
-    line-height: 1.5;
+  &__recent-date--wrap {
+    white-space: normal;
+  }
+
+  &__recent-tags {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin-top: 4px;
+  }
+
+  &__recent-pill {
+    display: inline-flex;
+    align-items: center;
+    height: 22px;
+    padding: 0 10px;
+    font-size: 11px;
+    font-weight: 600;
+    color: #fff;
+    white-space: nowrap;
+    background: var(--nc-ink);
+    border-radius: 999px;
+  }
+
+  &__recent-warn {
+    font-size: 11.5px;
+    font-weight: 500;
+    color: var(--nc-warn);
+    white-space: nowrap;
+  }
+
+  &__recent-arrow {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 42px;
+    height: 42px;
+    color: #fff;
+    background: linear-gradient(180deg, #2B2B2D 0%, #111111 100%);
+    border-radius: 50%;
+    box-shadow: var(--nc-shadow-action);
+  }
+
+  &__recent--empty {
+    padding-top: 14px;
+    padding-bottom: 14px;
   }
 
   &__pills { width: 100%; margin-bottom: 14px; }

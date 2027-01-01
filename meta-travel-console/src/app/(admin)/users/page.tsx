@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { api } from "@/api/client";
+import { Apis } from "@/api";
 import { useConfirm } from "@/components/confirmProvider";
 import { OptionSelect } from "@/components/optionSelect";
 import { PageHeader } from "@/components/pageHeader";
@@ -36,7 +36,7 @@ const inlineFields: readonly InlineFieldDef[] = [
       if (!plan) {
         return null;
       }
-      return api.users.updatePlan({ id: user.id, plan });
+      return Apis.users.updatePlan({ pathParams: { id: user.id }, data: { plan } });
     },
   },
   {
@@ -49,14 +49,14 @@ const inlineFields: readonly InlineFieldDef[] = [
       if (!status) {
         return null;
       }
-      return api.users.updateStatus({ id: user.id, status });
+      return Apis.users.updateStatus({ pathParams: { id: user.id }, data: { status } });
     },
   },
 ];
 
 export default function UsersPage() {
   const confirm = useConfirm();
-  const fetcher = useCallback(({ query }: { query: ListQuery }) => api.users.list({ query }), []);
+  const fetcher = useCallback(({ query }: { query: ListQuery }) => Apis.users.list({ params: query }), []);
   const list = usePagedList<ConsoleUser>({ fetcher });
   const { replaceRow } = list;
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -65,9 +65,9 @@ export default function UsersPage() {
 
   useEffect(() => {
     let active = true;
-    api.membershipPlans
+    Apis.membershipPlans
       .list()
-      .then((plans: import("@/api/globals").MembershipPlanView[]) => {
+      .then((plans: import("@/api/globals").ConsoleMembershipPlanViewResponseDto[]) => {
         if (active) {
           const fallback = plans.find((plan) => plan.enabled && plan.isDefault)?.code ?? "free";
           setDefaultSpecCode(fallback);
@@ -160,7 +160,7 @@ export default function UsersPage() {
             }
             setBusyId(row.id);
             try {
-              const next = await api.users.updatePlan({ id: row.id, planCode: value });
+              const next = await Apis.users.updatePlan({ pathParams: { id: row.id }, data: { planCode: value } });
               replaceRow({ match: (item) => item.id === row.id, next });
               toast.success(t("common.updated"));
             } catch (error) {

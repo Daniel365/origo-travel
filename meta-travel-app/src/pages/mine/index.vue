@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import type { TripSummary } from '@/api/types'
-import { tripApi } from '@/api'
+import { Apis } from '@/api'
 import { LanguageEnum } from '@/locales/languageEnum'
 import { useSiteConfigStore } from '@/store/siteConfigStore'
+import { onSocketEvent } from '@/utils/socket'
 
 definePage({
   name: 'mine',
@@ -18,6 +19,16 @@ const trips = ref<TripSummary[]>([])
 const tripsLoading = ref(false)
 const tripsFailed = ref(false)
 const showLanguage = ref(false)
+const unreadCount = ref(0)
+/** 未读数版本：接口响应与 socket 推送乱序时只认最新值 */
+let unreadEpoch = 0
+
+const unreadBadge = computed(() => {
+  if (unreadCount.value <= 0) {
+    return ''
+  }
+  return unreadCount.value > 99 ? '99+' : String(unreadCount.value)
+})
 
 const languages = computed(() => Object.values(LanguageEnum).map(value => ({
   value,
@@ -51,9 +62,71 @@ const profileSubtitle = computed(() => {
 onShow(async () => {
   if (!user.isLoggedIn) {
     trips.value = []
+    setUnread(0)
     return
   }
-  await Promise.allSettled([user.refresh(), loadTrips()])
+  await Promise.allSettled([user.refresh(), loadTrips(), loadUnreadCount()])
+})
+
+function setUnread(count: number) {
+  unreadEpoch += 1
+  unreadCount.value = Math.max(0, Math.floor(count))
+}
+
+async function loadUnreadCount() {
+  if (!user.isLoggedIn) {
+    setUnread(0)
+    return
+  }
+  const epoch = ++unreadEpoch
+  try {
+    const result = await Apis.notifications.getNotificationUnreadCount({ meta: { silent: true } })
+    if (epoch === unreadEpoch && user.isLoggedIn) {
+      unreadCount.value = Math.max(0, Math.floor(result.count))
+    }
+  }
+  catch {
+    // 未读数失败不打断我的页：保留已有值，等待下次进入或推送
+  }
+}
+
+const offNotification = onSocketEvent('notification', (payload) => {
+  if (!user.isLoggedIn) {
+    return
+  }
+  const count = payload?.data?.unreadCount
+  if (typeof count === 'number') {
+    setUnread(count)
+  }
+  else {
+    void loadUnreadCount()
+  }
+})
+
+const offUnread = onSocketEvent('notification:unread', (payload) => {
+  if (!user.isLoggedIn) {
+    return
+  }
+  if (typeof payload?.count === 'number') {
+    setUnread(payload.count)
+  }
+  else {
+    void loadUnreadCount()
+  }
+})
+
+const offEstablished = onSocketEvent('connection:established', () => {
+  // 登录 / 断线重连后补拉一次未读数
+  if (user.isLoggedIn) {
+    void loadUnreadCount()
+  }
+})
+
+onUnload(() => {
+  offNotification()
+  offUnread()
+  offEstablished()
+  unreadEpoch += 1
 })
 
 async function loadTrips() {
@@ -63,7 +136,7 @@ async function loadTrips() {
   tripsLoading.value = true
   tripsFailed.value = false
   try {
-    const result = await tripApi.list(1, 20)
+    const result = await Apis.trips.list({ params: { page: 1, pageSize: 20 } })
     trips.value = result.list
   }
   catch {
@@ -91,12 +164,21 @@ function logout() {
       user.logout()
       trips.value = []
       showLanguage.value = false
+      setUnread(0)
     },
   })
 }
 
 function goProfile() {
   router.push({ name: 'profile' })
+}
+
+function goMessages() {
+  router.push({ name: 'messages' })
+}
+
+function goNotifySettings() {
+  router.push({ name: 'notifySettings' })
 }
 
 function goMembership() {
@@ -124,8 +206,9 @@ function goLogin() {
       :subtitle="i18nText('mine.heroSubtitle')"
       ghost="Voyage"
       :media="siteConfig.cover('mineHero')"
-      right-icon="edit"
-      @right="goProfile"
+      right-icon="notification"
+      :right-badge="unreadBadge"
+      @right="goMessages"
     />
 
     <view class="nc-wrap mine__body">
@@ -141,9 +224,14 @@ function goLogin() {
               <text>{{ avatarText }}</text>
             </view>
             <view class="mine__id-text">
-              <text class="mine__name">
-                {{ user.profile?.nickname || i18nText('mine.profileFallback') }}
-              </text>
+              <view class="mine__name-row">
+                <text class="mine__name">
+                  {{ user.profile?.nickname || i18nText('mine.profileFallback') }}
+                </text>
+                <view class="mine__edit" @click.stop="goProfile">
+                  <wd-icon name="edit" size="13px" />
+                </view>
+              </view>
               <text class="mine__sub">
                 {{ profileSubtitle }}
               </text>
@@ -246,6 +334,29 @@ function goLogin() {
             </view>
             <text class="mine__row-label">
               {{ i18nText('mine.profile') }}
+            </text>
+            <wd-icon name="arrow-right" size="16px" />
+          </view>
+          <view class="mine__row" @click="goMessages">
+            <view class="mine__row-icon">
+              <wd-icon name="notification" size="17px" />
+            </view>
+            <text class="mine__row-label">
+              {{ i18nText('mine.messages') }}
+            </text>
+            <view v-if="unreadCount > 0" class="mine__badge">
+              <text class="nc-num">
+                {{ unreadBadge }}
+              </text>
+            </view>
+            <wd-icon name="arrow-right" size="16px" />
+          </view>
+          <view class="mine__row" @click="goNotifySettings">
+            <view class="mine__row-icon">
+              <wd-icon name="settings" size="17px" />
+            </view>
+            <text class="mine__row-label">
+              {{ i18nText('mine.notificationSettings') }}
             </text>
             <wd-icon name="arrow-right" size="16px" />
           </view>
@@ -356,6 +467,21 @@ function goLogin() {
   }
 
   &__id-text { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+
+  &__name-row { display: flex; gap: 8px; align-items: center; }
+
+  &__edit {
+    display: flex;
+    flex: 0 0 26px;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    color: var(--nc-fog);
+    background: #fff;
+    border: 1px solid var(--nc-line);
+    border-radius: 50%;
+  }
 
   &__name {
     font-family: var(--nc-font-serif);
@@ -476,6 +602,22 @@ function goLogin() {
 
   &__row-label { flex: 1; font-weight: 500; }
   &__row-value { font-size: 12px; color: var(--nc-fog); }
+
+  &__badge {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 6px;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1;
+    color: #fff;
+    background: var(--nc-warn);
+    border-radius: 999px;
+    box-shadow: 0 4px 10px rgba(214, 69, 69, 0.26);
+  }
 
   &--danger {
     .mine__row-icon { color: var(--nc-warn); }

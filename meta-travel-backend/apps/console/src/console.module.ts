@@ -16,9 +16,12 @@ import {
   DatabaseConfig,
   Destination,
   DestinationCacheService,
+  EmailCaptcha,
+  EmailService,
   envFiles,
   MembershipBenefit,
   MembershipPlan,
+  NotificationOutboxRow,
   MembershipPlanService,
   PasswordService,
   PromptTemplate,
@@ -26,6 +29,8 @@ import {
   SiteConfig,
   SiteConfigService,
   SiteConfigTranslation,
+  SystemConfig,
+  SystemConfigService,
   Trip,
   UserBenefitSelection,
 } from '@travel/middleground';
@@ -33,6 +38,7 @@ import { RedisModule } from '@travel/redis';
 import { ActivityController } from './activity/activity.controller';
 import { ActiveAdminGuard } from './auth/activeAdmin.guard';
 import { ConsoleAuthController } from './auth/consoleAuth.controller';
+import { ConsoleEmailController } from './email/email.controller';
 import { CircleAdminController } from './circle/circleAdmin.controller';
 import { CircleAdminService } from './circle/circleAdmin.service';
 import { ConsoleContentController } from './content/content.controller';
@@ -42,6 +48,7 @@ import { DestinationsService } from './destinations/destinations.service';
 import { MembershipController } from './membership/membership.controller';
 import { MembershipService } from './membership/membership.service';
 import { SiteConfigController } from './siteConfig/siteConfig.controller';
+import { SystemConfigController } from './systemConfig/systemConfig.controller';
 import { SystemUsersController } from './systemUsers/systemUsers.controller';
 import { SystemUsersService } from './systemUsers/systemUsers.service';
 import { UsersController } from './users/users.controller';
@@ -65,12 +72,15 @@ import { CosUploadService } from './upload/cosUpload.service';
       CircleComment,
       CircleLike,
       CircleFavorite,
+      NotificationOutboxRow,
       AiGenerationLog,
       MembershipPlan,
       MembershipBenefit,
       UserBenefitSelection,
       SiteConfig,
       SiteConfigTranslation,
+      SystemConfig,
+      EmailCaptcha,
     ]),
     RedisModule.forRoot(),
   ],
@@ -84,6 +94,8 @@ import { CosUploadService } from './upload/cosUpload.service';
     MembershipController,
     SiteConfigController,
     SystemUsersController,
+    SystemConfigController,
+    ConsoleEmailController,
     CosUploadController,
   ],
   providers: [
@@ -95,6 +107,8 @@ import { CosUploadService } from './upload/cosUpload.service';
     MembershipPlanService,
     DestinationCacheService,
     SiteConfigService,
+    SystemConfigService,
+    EmailService,
     SystemUsersService,
     PasswordService,
     AuthCookieService,

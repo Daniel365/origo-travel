@@ -1,6 +1,6 @@
 "use client";
 
-import { api } from "@/api/client";
+import { Apis } from "@/api";
 import { ContentManager, type ContentField } from "@/components/contentManager";
 import { t } from "@/i18n";
 
@@ -24,10 +24,10 @@ export default function AttractionsPage() {
       subtitle={t("nav.descriptions.attractions")}
       fields={fields}
       createLabel="新建景点"
-      fetchList={() => api.attractions.list()}
-      create={({ body }) => api.attractions.create({ body })}
-      update={({ id, body }) => api.attractions.update({ id, body })}
-      remove={({ id }) => api.attractions.delete({ id })}
+      fetchList={() => Apis.attractions.list({ params: {} })}
+      create={({ body }) => Apis.attractions.create({ data: body as unknown as import("@/api/globals").AttractionDto })}
+      update={({ id, body }) => Apis.attractions.update({ pathParams: { id }, data: body })}
+      remove={({ id }) => Apis.attractions.delete({ pathParams: { id } })}
     />
   );
 }

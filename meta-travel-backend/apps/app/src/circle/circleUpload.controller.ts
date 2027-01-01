@@ -1,4 +1,5 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Res } from '@nestjs/common';
+import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CodedError, ErrorCode } from '@travel/core';
 import { Public } from '@travel/middleground';
 import { FastifyReply } from 'fastify';
@@ -6,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { extname, join, resolve } from 'node:path';
 import { ImageUploadDto } from './circle.dto';
+import { CircleUploadResponseDto } from './circleUpload.response.dto';
 
 const MIME_BY_EXT: Record<string, string> = {
   '.jpg': 'image/jpeg',
@@ -21,10 +23,13 @@ function uploadDir() {
 }
 
 /** Base64 data-URL upload works identically across H5 / mini-program / App. */
+@ApiTags('circleUpload')
 @Controller()
 export class CircleUploadController {
   @Post('circle/uploads')
   @HttpCode(200)
+  @ApiOperation({ operationId: 'upload' })
+  @ApiOkResponse({ type: CircleUploadResponseDto })
   async upload(@Body() dto: ImageUploadDto) {
     const match = /^data:image\/(jpeg|jpg|png|webp|gif);base64,([A-Za-z0-9+/=]+)$/.exec(
       dto.dataUrl.trim(),
@@ -46,6 +51,7 @@ export class CircleUploadController {
 
   @Public()
   @Get('uploads/circle/:name')
+  @ApiOperation({ operationId: 'serveLegacy', deprecated: true })
   async serve(@Param('name') name: string, @Res() reply: FastifyReply) {
     if (!/^[a-zA-Z0-9_-]+\.(jpg|jpeg|png|webp|gif)$/.test(name)) {
       throw new CodedError({ code: ErrorCode.COMMON_NOT_FOUND });
@@ -53,7 +59,9 @@ export class CircleUploadController {
     const file = resolve(uploadDir(), name);
     try {
       const buffer = await readFile(file);
-      return reply.type(MIME_BY_EXT[extname(file).toLowerCase()] || 'application/octet-stream').send(buffer);
+      return reply
+        .type(MIME_BY_EXT[extname(file).toLowerCase()] || 'application/octet-stream')
+        .send(buffer);
     } catch {
       throw new CodedError({ code: ErrorCode.COMMON_NOT_FOUND });
     }

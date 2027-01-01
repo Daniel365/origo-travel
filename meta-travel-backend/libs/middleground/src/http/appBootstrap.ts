@@ -4,11 +4,18 @@ import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
 import { GlobalExceptionFilter } from './exception.filter';
 import { ResultInterceptor } from './result.interceptor';
+import { setupSwagger } from './swagger';
 import { ValidationErrors } from './validationExceptionFactory';
 
 /** Shared Fastify bootstrap for both Nest apps (prefix, cookies, validation, envelope errors). */
 export class AppBootstrap {
-  static async create({ module }: { module: Type<unknown> }): Promise<NestFastifyApplication> {
+  static async create({
+    module,
+    swaggerTitle,
+  }: {
+    module: Type<unknown>;
+    swaggerTitle?: string;
+  }): Promise<NestFastifyApplication> {
     // Behind a reverse proxy, list its address (e.g. "loopback" or "10.0.0.0/8"); otherwise
     // rate limits see the proxy's IP and all users share them. Off by default.
     const adapter = new FastifyAdapter({ trustProxy: process.env.TRUST_PROXY || false });
@@ -16,6 +23,7 @@ export class AppBootstrap {
     await app.register(fastifyCookie);
     AppBootstrap.allowEmptyBody({ app });
     AppBootstrap.configure({ app });
+    if (swaggerTitle) setupSwagger({ app, title: swaggerTitle });
     return app;
   }
 

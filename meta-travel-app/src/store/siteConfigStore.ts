@@ -1,6 +1,6 @@
 import type { CoverKey, SiteConfig } from '@/api/types'
 import { defineStore } from 'pinia'
-import { siteConfigApi } from '@/api'
+import { Apis } from '@/api'
 import { DEFAULT_CIRCLE_TYPES, DEFAULT_PREFERENCE_OPTIONS, resolveCover, resolveCoverOr } from '@/config/siteCovers'
 import { localeManager } from '@/locales'
 import { LanguageEnum } from '@/locales/languageEnum'
@@ -56,7 +56,7 @@ export const useSiteConfigStore = defineStore('siteConfig', {
     },
     async load() {
       try {
-        this.setConfig(await siteConfigApi.details())
+        this.setConfig(await Apis.siteConfig.details({ params: {}, meta: { public: true, silent: true } }))
       }
       catch {
         this.loaded = true

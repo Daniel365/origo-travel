@@ -1,4 +1,6 @@
-# Travel Companion agent。由 Nest 后端经 HMAC 签名调用，端口 3100
+# MetaTravel Agent。由 Nest 后端经 HMAC 签名调用，端口 3100
+name: meta-travel-agent
+
 services:
   agent:
     build:
@@ -6,8 +8,8 @@ services:
       dockerfile: Dockerfile
       args:
         PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple}
-    image: travel-companion-agent
-    container_name: travel-companion-agent
+    image: meta-travel-agent
+    container_name: meta-travel-agent
     restart: unless-stopped
     pull_policy: build
     env_file:
@@ -18,7 +20,7 @@ services:
     ports:
       - '3100:3100'
     volumes:
-      - agent-logs:/app/logs
+      - meta-travel-agent-logs:/app/logs
     healthcheck:
       test:
         [
@@ -33,4 +35,4 @@ services:
       start_period: 10s
 
 volumes:
-  agent-logs:
+  meta-travel-agent-logs:

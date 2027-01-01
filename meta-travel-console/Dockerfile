@@ -34,7 +34,7 @@ ENV NODE_OPTIONS=--max-old-space-size=${BUILD_HEAP_MB}
 # next.config.ts 的 rewrites() 在 next build 时就被求值并写进 .next/routes-manifest.json，
 # 运行期再改 BACKEND_ORIGIN 不会重新求值 —— 现象是 /api/* 返回 500
 # （rewrites 用的还是构建期默认值 127.0.0.1:3000，容器内没有这个监听）。
-ARG BACKEND_ORIGIN=http://console-api:3000
+ARG BACKEND_ORIGIN=http://meta-travel-backend:3000
 ENV BACKEND_ORIGIN=${BACKEND_ORIGIN}
 
 RUN npm install -g pnpm@10.20.0 --fetch-retries=5 --fetch-timeout=600000

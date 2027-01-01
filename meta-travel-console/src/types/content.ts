@@ -46,37 +46,7 @@ export interface Attraction {
   updatedAt: string;
 }
 
-export interface CirclePost {
-  id: string;
-  userId: string;
-  type: "plan" | "photo";
-  title: string;
-  content: string;
-  tripId: string | null;
-  destinationCode: string | null;
-  planSnapshot: {
-    title: string;
-    destinationCode: string;
-    days: number;
-    startDate: string;
-    totalCny?: number;
-  } | null;
-  images: string[];
-  tags: string[];
-  status: "active" | "hidden";
-  likeCount: number;
-  commentCount: number;
-  favoriteCount: number;
-  createdAt: string;
-  author: { id: string; nickname: string; email?: string };
-}
+import type { AdminCircleCommentResponseDto, AdminCirclePostResponseDto } from "@/api/globals";
 
-export interface CircleComment {
-  id: string;
-  postId: string;
-  userId: string;
-  content: string;
-  status: "active" | "hidden";
-  createdAt: string;
-  author: { id: string; nickname: string };
-}
+export type CirclePost = AdminCirclePostResponseDto;
+export type CircleComment = AdminCircleCommentResponseDto;

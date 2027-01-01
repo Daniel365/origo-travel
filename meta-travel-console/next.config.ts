@@ -7,6 +7,8 @@ const BACKEND = process.env.BACKEND_ORIGIN ?? "http://127.0.0.1:3000";
 const nextConfig: NextConfig = {
   output: "standalone",
   cacheComponents: false,
+  // Next 16 dev 默认拦截 127.0.0.1 的 /_next/* 资源，导致客户端 chunk 403、登录页不 hydrate。
+  allowedDevOrigins: ["127.0.0.1", "localhost"],
   turbopack: {
     rules: {
       "*.css": {

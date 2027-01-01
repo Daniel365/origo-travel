@@ -1,6 +1,6 @@
 "use client";
 
-import { api } from "@/api/client";
+import { Apis } from "@/api";
 import { ContentManager, type ContentField } from "@/components/contentManager";
 import { t } from "@/i18n";
 
@@ -22,10 +22,10 @@ export default function PromptsPage() {
       subtitle={t("nav.descriptions.prompts")}
       fields={fields}
       createLabel="新建提示词"
-      fetchList={() => api.prompts.list()}
-      create={({ body }) => api.prompts.create({ body })}
-      update={({ id, body }) => api.prompts.update({ id, body })}
-      remove={({ id }) => api.prompts.delete({ id })}
+      fetchList={() => Apis.prompts.list({ params: {} })}
+      create={({ body }) => Apis.prompts.create({ data: body as unknown as import("@/api/globals").PromptDto })}
+      update={({ id, body }) => Apis.prompts.update({ pathParams: { id }, data: body })}
+      remove={({ id }) => Apis.prompts.delete({ pathParams: { id } })}
     />
   );
 }

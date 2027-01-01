@@ -4,13 +4,13 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { AlertCircle, Loader2, Pencil, Plus, RefreshCw, Save, Star, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError } from "@/api/apiError";
-import { api } from "@/api/client";
+import { Apis } from "@/api";
 import { useConfirm } from "@/components/confirmProvider";
 import { PageHeader } from "@/components/pageHeader";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Modal } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -520,7 +520,7 @@ export default function MembershipPage() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([api.membershipPlans.list(), api.membershipBenefits.list()])
+    Promise.all([Apis.membershipPlans.list(), Apis.membershipBenefits.list()])
       .then(([planList, benefitList]) => {
         if (!active) {
           return;
@@ -549,7 +549,7 @@ export default function MembershipPage() {
   async function refreshAll() {
     setRefreshing(true);
     try {
-      const [planList, benefitList] = await Promise.all([api.membershipPlans.list(), api.membershipBenefits.list()]);
+      const [planList, benefitList] = await Promise.all([Apis.membershipPlans.list(), Apis.membershipBenefits.list()]);
       applyConfig({ planList, benefitList });
     } catch (error) {
       toast.error(tError({ error }));
@@ -645,7 +645,7 @@ export default function MembershipPage() {
     }
     setPlanSaving(true);
     try {
-      const saved = await api.membershipPlans.saveCatalog({ body: body as MembershipPlanInput[] });
+      const saved = await Apis.membershipPlans.saveCatalog({ data: { plans: body as MembershipPlanInput[] } });
       setDrafts(PlanCodec.draftsFromPlans({ plans: saved }));
       setPlanErrors({});
       setPlanSubmitError(null);
@@ -721,11 +721,11 @@ export default function MembershipPage() {
     setBenefitSaving(true);
     try {
       if (creating && createBody) {
-        const created = await api.membershipBenefits.create({ body: createBody });
+        const created = await Apis.membershipBenefits.create({ data: createBody });
         setBenefits((prev) => sortBenefits({ list: [...prev, created] }));
         toast.success(t("membership.benefits.created", { title: created.title }));
       } else if (benefitId && updateBody) {
-        const updated = await api.membershipBenefits.update({ id: benefitId, body: updateBody });
+        const updated = await Apis.membershipBenefits.update({ pathParams: { id: benefitId }, data: updateBody });
         setBenefits((prev) => sortBenefits({ list: prev.map((item) => (item.id === updated.id ? updated : item)) }));
         toast.success(t("membership.benefits.updated", { title: updated.title }));
       }
@@ -747,7 +747,7 @@ export default function MembershipPage() {
   async function toggleBenefit({ benefit, enabled }: { benefit: MembershipBenefit; enabled: boolean }) {
     setTogglingId(benefit.id);
     try {
-      const updated = await api.membershipBenefits.update({ id: benefit.id, body: { enabled } });
+      const updated = await Apis.membershipBenefits.update({ pathParams: { id: benefit.id }, data: { enabled } });
       setBenefits((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
       toast.success(
         t(enabled ? "membership.benefits.toggledOn" : "membership.benefits.toggledOff", { title: benefit.title }),
@@ -773,7 +773,7 @@ export default function MembershipPage() {
     }
     setDeletingId(benefit.id);
     try {
-      await api.membershipBenefits.delete({ id: benefit.id });
+      await Apis.membershipBenefits.delete({ pathParams: { id: benefit.id } });
       setBenefits((prev) => prev.filter((item) => item.id !== benefit.id));
       toast.success(t("membership.benefits.deleted", { title: benefit.title }));
     } catch (error) {
@@ -1142,31 +1142,43 @@ export default function MembershipPage() {
         )}
       </section>
 
-      <Dialog
+      <Modal
         open={editor !== null}
         onOpenChange={(open) => {
           if (!open) {
             closeBenefitEditor();
           }
         }}
+        title={editing ? t("membership.benefits.editor.editTitle") : t("membership.benefits.editor.createTitle")}
+        description={
+          editing
+            ? t("membership.benefits.editor.editDescription")
+            : t("membership.benefits.editor.createDescription")
+        }
+        className="sm:max-w-lg"
+        footer={
+          <>
+            <Button type="button" variant="outline" disabled={benefitSaving} onClick={closeBenefitEditor}>
+              {t("common.cancel")}
+            </Button>
+            <Button type="submit" form="benefit-editor-form" disabled={benefitSaving}>
+              {benefitSaving ? <Loader2 className="animate-spin" /> : editing ? <Save /> : <Plus />}
+              {benefitSaving
+                ? t("common.saving")
+                : editing
+                  ? t("membership.benefits.editor.submitEdit")
+                  : t("membership.benefits.editor.submitCreate")}
+            </Button>
+          </>
+        }
       >
-        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>
-              {editing ? t("membership.benefits.editor.editTitle") : t("membership.benefits.editor.createTitle")}
-            </DialogTitle>
-            <DialogDescription>
-              {editing
-                ? t("membership.benefits.editor.editDescription")
-                : t("membership.benefits.editor.createDescription")}
-            </DialogDescription>
-          </DialogHeader>
-          <form
-            noValidate
-            autoComplete="off"
-            className="grid gap-3"
-            onSubmit={(event) => void submitBenefit(event)}
-          >
+        <form
+          id="benefit-editor-form"
+          noValidate
+          autoComplete="off"
+          className="grid gap-3"
+          onSubmit={(event) => void submitBenefit(event)}
+        >
             {benefitSubmitError && (
               <div
                 role="alert"
@@ -1309,22 +1321,8 @@ export default function MembershipPage() {
                 />
               </div>
             </div>
-            <DialogFooter className="-mx-4 -mb-4 mt-1">
-              <Button type="button" variant="outline" disabled={benefitSaving} onClick={closeBenefitEditor}>
-                {t("common.cancel")}
-              </Button>
-              <Button type="submit" disabled={benefitSaving}>
-                {benefitSaving ? <Loader2 className="animate-spin" /> : editing ? <Save /> : <Plus />}
-                {benefitSaving
-                  ? t("common.saving")
-                  : editing
-                    ? t("membership.benefits.editor.submitEdit")
-                    : t("membership.benefits.editor.submitCreate")}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+        </form>
+      </Modal>
     </div>
   );
 }

@@ -4,7 +4,7 @@ import { AppModule } from './app.module';
 
 async function bootstrap() {
   assertEnv({ keys: ['JWT_SECRET', 'AGENT_API_KEY'] });
-  const app = await AppBootstrap.create({ module: AppModule });
+  const app = await AppBootstrap.create({ module: AppModule, swaggerTitle: 'MetaTravel App API' });
   await AppBootstrap.listen({ app, port: Number(process.env.APP_PORT || 3001) });
 }
 

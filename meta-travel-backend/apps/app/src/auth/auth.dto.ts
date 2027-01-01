@@ -1,4 +1,5 @@
 import { Group, Level, Pace } from '@travel/core';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, TransformFnParams } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -40,6 +41,12 @@ export class RegisterDto {
   @IsString()
   @MaxLength(32)
   nickname?: string;
+
+  @ApiPropertyOptional({ minLength: 6, maxLength: 6, description: 'Required when email_verification.register is on' })
+  @IsOptional()
+  @IsString()
+  @Length(6, 6)
+  code?: string;
 }
 
 export class LoginDto {
@@ -69,6 +76,30 @@ export class UpdateEmailDto {
   @IsString()
   @Length(1, 72)
   currentPassword: string;
+
+  @ApiPropertyOptional({ minLength: 6, maxLength: 6 })
+  @IsOptional()
+  @IsString()
+  @Length(6, 6)
+  code?: string;
+}
+
+export class ForgotPasswordDto {
+  @ApiProperty({ format: 'email' })
+  @Transform(trimLowerIfString)
+  @IsEmail()
+  @MaxLength(255)
+  email: string;
+
+  @ApiProperty({ minLength: 6, maxLength: 6 })
+  @IsString()
+  @Length(6, 6)
+  code: string;
+
+  @ApiProperty({ minLength: 8, maxLength: 72 })
+  @IsString()
+  @Length(8, 72)
+  newPassword: string;
 }
 
 export class UpdatePasswordDto {

@@ -6,6 +6,12 @@ export enum TripStatus {
   active = 'active',
 }
 
+/** 行程可见性：private 仅本人；public 圈友可从公开帖子进入只读查看 */
+export enum TripVisibility {
+  private = 'private',
+  public = 'public',
+}
+
 @Entity({ name: 'trip' })
 export class Trip extends BaseEntity {
   @Index()
@@ -50,4 +56,7 @@ export class Trip extends BaseEntity {
 
   @Column({ type: 'varchar', length: 16, default: TripStatus.active })
   status: TripStatus;
+
+  @Column({ type: 'varchar', length: 16, default: TripVisibility.private })
+  visibility: TripVisibility;
 }

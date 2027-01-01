@@ -57,7 +57,7 @@
     "release-minor": "standard-version --release-as minor",
     "release-patch": "standard-version --release-as patch",
     "lint:wot": "wot lint . && wot doctor .",
-    "gen:api": "node ../meta-travel-backend/scripts/gen-api-globals.mjs"
+    "gen:api": "alova gen -f"
   },
   "dependencies": {
     "@alova/adapter-uniapp": "^2.0.16",
@@ -91,6 +91,7 @@
     "vue-i18n": "9.14.5"
   },
   "devDependencies": {
+    "@alova/wormhole": "1.5.2",
     "@commitlint/cli": "^19.5.0",
     "@commitlint/config-conventional": "^19.5.0",
     "@dcloudio/types": "^3.4.12",

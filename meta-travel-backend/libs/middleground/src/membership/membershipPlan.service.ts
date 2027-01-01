@@ -19,12 +19,20 @@ export class MembershipPlanService {
     return this.plans.findOneBy({ code });
   }
 
-  async findPlanBy(where: Partial<Pick<MembershipPlan, 'code' | 'enabled' | 'isDefault'>>): Promise<MembershipPlan | null> {
+  async findPlanBy(
+    where: Partial<Pick<MembershipPlan, 'code' | 'enabled' | 'isDefault'>>,
+  ): Promise<MembershipPlan | null> {
     return this.plans.findOneBy(where);
   }
 
   /** Enabled plan with a positive limit wins; otherwise fall back to env defaults. */
-  async dailyLimitFor({ plan, planCode }: { plan: UserPlan; planCode?: string | null }): Promise<number> {
+  async dailyLimitFor({
+    plan,
+    planCode,
+  }: {
+    plan: UserPlan;
+    planCode?: string | null;
+  }): Promise<number> {
     const row = planCode
       ? await this.plans.findOneBy({ code: planCode })
       : await this.plans.findOneBy({ code: plan });

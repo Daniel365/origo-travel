@@ -41,7 +41,7 @@ meta-travel/                       # 工作区根：仅编排资产，不放业�
 - 地址探测同时试 `127.0.0.1` 与 `::1`（Next/Vite 可能只绑 IPv6）。
 - Ctrl+C 收整棵进程树（Windows 用 `taskkill /T`）。
 
-## 八条硬约束
+## 九条硬约束
 
 1. **端口单一事实源**：`scripts/lib/projects.mjs` 的 `TASKS[].port` 是唯一权威；改端口必须同步子项目 env/config 并重新构建产物（如 `meta-travel-backend/dist`）。
 2. **数据源唯一**：业务数据只经 `meta-travel-backend` 的 PostgreSQL/Redis；`meta-travel-agent` 无状态，不直连数据库。
@@ -51,6 +51,7 @@ meta-travel/                       # 工作区根：仅编排资产，不放业�
 6. **只读检查优先**：`npm run check` 默认只读（`type-check` / `lint`），`npm run check:fix` 才允许改文件的步骤。
 7. **不批量格式化**：不对无关目录执行 `prettier --write` / `eslint --fix` 全量扫。
 8. **凭据不入仓**：`.env`、密钥、token 只放本地环境，仓库里只留 `.env.example`。
+9. **本地开发不启 Docker**：PostgreSQL(54320) / Redis(63790) 用本机原生服务（`~/.local/share/meta-travel/`），不要 `open -a Docker` 或 `docker compose up` 来起本地依赖；仅在部署编排时使用 Docker，所有容器/镜像/卷/项目名统一 `meta-travel-xxx`（如 `meta-travel-postgres`、`meta-travel-redis`、`meta-travel-agent`）。
 
 ## 五步派单流程（沿用 shen-quan 编排器）
 

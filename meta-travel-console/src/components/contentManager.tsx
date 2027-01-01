@@ -15,14 +15,7 @@ import {
 } from "@/components/table/columns";
 import { DataTable } from "@/components/table/dataTable";
 import { SearchBar } from "@/components/table/searchBar";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Modal } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -266,26 +259,35 @@ export function ContentManager<T extends { id: string; enabled?: boolean }>({
       />
       <DataTable columns={columns} rows={visibleRows} rowKey={(row) => row.id} loading={loading} />
 
-      <Dialog
+      <Modal
         open={editor !== null}
         onOpenChange={(open) => {
           if (!open) setEditor(null);
         }}
+        title={editor?.id ? t("common.edit") : createLabel}
+        description={subtitle}
+        className="sm:max-w-lg"
+        footer={
+          <>
+            <Button type="button" variant="outline" onClick={() => setEditor(null)} disabled={saving}>
+              {t("common.cancel")}
+            </Button>
+            <Button type="submit" form="content-editor-form" disabled={saving}>
+              {t("common.save")}
+            </Button>
+          </>
+        }
       >
-        <DialogContent className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>{editor?.id ? t("common.edit") : createLabel}</DialogTitle>
-            <DialogDescription>{subtitle}</DialogDescription>
-          </DialogHeader>
-          <form
-            noValidate
-            autoComplete="off"
-            className="grid gap-3"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void submitEditor();
-            }}
-          >
+        <form
+          id="content-editor-form"
+          noValidate
+          autoComplete="off"
+          className="grid gap-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void submitEditor();
+          }}
+        >
             {formError && (
               <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">
                 {formError}
@@ -339,17 +341,8 @@ export function ContentManager<T extends { id: string; enabled?: boolean }>({
                 </div>
               );
             })}
-            <DialogFooter className="-mx-4 -mb-4 mt-1">
-              <Button type="button" variant="outline" onClick={() => setEditor(null)} disabled={saving}>
-                {t("common.cancel")}
-              </Button>
-              <Button type="submit" disabled={saving}>
-                {t("common.save")}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+        </form>
+      </Modal>
     </div>
   );
 }

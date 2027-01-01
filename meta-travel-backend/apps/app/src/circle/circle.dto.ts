@@ -1,8 +1,9 @@
 import { Type } from 'class-transformer';
+import { ApiPropertyOptional } from '@nestjs/swagger';
 import {
   ArrayMaxSize,
   IsArray,
-  IsEnum,
+  IsBoolean,
   IsInt,
   IsOptional,
   IsString,
@@ -13,10 +14,11 @@ import {
 } from 'class-validator';
 
 export class CreatePostDto {
-  /** 圈子类型由 site_config.extra.circleTypes 配置，不再写死在枚举中 */
+  /** 圈子类型；自由发布不传时由服务端落为 general。显式传值仍按 site_config.extra.circleTypes 校验 */
+  @IsOptional()
   @IsString()
   @Length(1, 16)
-  type: string;
+  type?: string;
 
   @IsOptional()
   @IsString()
@@ -31,6 +33,11 @@ export class CreatePostDto {
   @IsOptional()
   @IsUUID()
   tripId?: string;
+
+  /** 随帖公开行程：true 时圈友可从帖子进入只读查看行程详情；不传/默认保持私密 */
+  @IsOptional()
+  @IsBoolean()
+  tripPublic?: boolean;
 
   @IsOptional()
   @IsString()
@@ -57,12 +64,14 @@ export class CreateCommentDto {
 }
 
 export class CirclePageQueryDto {
+  @ApiPropertyOptional({ type: Number, minimum: 1 })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(1)
   page?: number;
 
+  @ApiPropertyOptional({ type: Number, minimum: 1, maximum: 50 })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
@@ -70,15 +79,18 @@ export class CirclePageQueryDto {
   @Max(50)
   pageSize?: number;
 
+  @ApiPropertyOptional({ type: String, maxLength: 16 })
   @IsOptional()
   @IsString()
   @Length(1, 16)
   type?: string;
 
+  @ApiPropertyOptional({ type: String })
   @IsOptional()
   @IsString()
   destinationCode?: string;
 
+  @ApiPropertyOptional({ type: String })
   @IsOptional()
   @IsString()
   keyword?: string;

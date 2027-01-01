@@ -2,7 +2,7 @@
 
 import { useCallback, useMemo } from "react";
 import Link from "next/link";
-import { api } from "@/api/client";
+import { Apis } from "@/api";
 import { DataTable } from "@/components/table/dataTable";
 import { Pagination } from "@/components/table/pagination";
 import { SearchBar } from "@/components/table/searchBar";
@@ -14,7 +14,7 @@ import type { ListQuery } from "@/types/common";
 import type { ConsoleTrip } from "@/types/console";
 
 export default function TripsPage() {
-  const fetcher = useCallback(({ query }: { query: ListQuery }) => api.trips.list({ query }), []);
+  const fetcher = useCallback(({ query }: { query: ListQuery }) => Apis.trips.list({ params: query }), []);
   const list = usePagedList<ConsoleTrip>({ fetcher });
 
   const columns = useMemo<Column<ConsoleTrip>[]>(

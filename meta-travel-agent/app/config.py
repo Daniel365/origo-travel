@@ -35,7 +35,7 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    app_name: str = "travel-companion-agent"
+    app_name: str = "meta-travel-agent"
     app_version: str = APP_VERSION
     environment: str = "development"
 
@@ -56,6 +56,15 @@ class Settings(BaseSettings):
 
     # 逗号分隔的精确 Origin 白名单。留空 = 不装 CORS 中间件（调用方是服务端直连）
     cors_allow_origins: str = ""
+
+    # 内容审核（判定引擎无状态，只读本地词表）
+    audit_mode: str = "rule"
+    audit_words_file: str = "app/data/sensitive_words.json"
+    audit_reject_levels: str = "high"
+    audit_approve_levels: str = ""
+    audit_contact_guard: bool = True
+    audit_repeat_guard: bool = True
+    audit_leet_normalize: bool = False
 
     log_level: str = "INFO"
     log_file: str = "logs/agent.log"

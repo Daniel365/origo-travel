@@ -1,6 +1,6 @@
 "use client";
 
-import { api } from "@/api/client";
+import { Apis } from "@/api";
 import { ContentManager, type ContentField } from "@/components/contentManager";
 import { t } from "@/i18n";
 
@@ -26,10 +26,10 @@ export default function RoutesPage() {
       subtitle={t("nav.descriptions.routes")}
       fields={fields}
       createLabel="新建路线"
-      fetchList={() => api.routes.list()}
-      create={({ body }) => api.routes.create({ body })}
-      update={({ id, body }) => api.routes.update({ id, body })}
-      remove={({ id }) => api.routes.delete({ id })}
+      fetchList={() => Apis.routes.list({ params: {} })}
+      create={({ body }) => Apis.routes.create({ data: body as unknown as import("@/api/globals").RouteDto })}
+      update={({ id, body }) => Apis.routes.update({ pathParams: { id }, data: body })}
+      remove={({ id }) => Apis.routes.delete({ pathParams: { id } })}
     />
   );
 }

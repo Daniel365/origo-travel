@@ -9,6 +9,7 @@ import {
   Settings2,
   Sparkles,
   Sun,
+  SlidersHorizontal,
   UserCog,
   Users,
   type LucideIcon,
@@ -69,6 +70,7 @@ export const navGroups: readonly NavGroup[] = [
     items: [
       { href: "/system-users", labelKey: "nav.systemUsers", descriptionKey: "nav.descriptions.systemUsers", icon: UserCog, exact: false },
       { href: "/site-config", labelKey: "nav.siteConfig", descriptionKey: "nav.descriptions.siteConfig", icon: Settings2, exact: true },
+      { href: "/system-config", labelKey: "nav.systemConfig", descriptionKey: "nav.descriptions.systemConfig", icon: SlidersHorizontal, exact: true },
     ],
   },
 ];

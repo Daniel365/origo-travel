@@ -16,6 +16,7 @@
 访问地址：管理端 `http://localhost:5173`，C 端 H5 `http://localhost:5174`，管理端 API `http://localhost:3000`，用户端 API `http://localhost:3001`，Agent `http://localhost:3100`。
 
 > 两套工作区端口相同，不能同时运行；启动前用 `npm run stop:dry` 看占用。
+> 本地开发不启 Docker：PostgreSQL(54320) / Redis(63790) 走本机原生服务；Docker compose 仅用于部署，命名统一 `meta-travel-xxx`。
 
 ## 常用命令（零依赖，Node >= 22.12）
 

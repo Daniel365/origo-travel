@@ -1,13 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { api } from "@/api/client";
+import { Apis } from "@/api";
 import { handleApiResults } from "@/api/requestUtils";
 import type { CircleTypeOption } from "@/api/globals";
 import { useConfirm } from "@/components/confirmProvider";
 import { PageHeader } from "@/components/pageHeader";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Modal } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import {
   CustomColumn,
   DateTimeColumn,
@@ -20,23 +23,73 @@ import { SearchBar } from "@/components/table/searchBar";
 import { t } from "@/i18n";
 import type { CircleComment, CirclePost } from "@/types/content";
 
+type ContentStatus = CirclePost["status"] | CircleComment["status"];
+type PostStatusFilter = "all" | "pending" | "active" | "rejected" | "hidden";
+type RejectTarget = { kind: "post" | "comment"; id: string; label: string };
+
+const STATUS_LABELS: Record<ContentStatus, string> = {
+  active: "展示中",
+  pending: "待审核",
+  rejected: "已拒绝",
+  hidden: "已隐藏",
+};
+
+const RISK_LABELS: Record<string, string> = {
+  none: "无风险",
+  low: "低风险",
+  medium: "中风险",
+  high: "高风险",
+};
+
+function statusBadge(status: ContentStatus) {
+  if (status === "pending") {
+    return (
+      <Badge variant="outline" className="border-amber-500 text-amber-600">
+        待审核
+      </Badge>
+    );
+  }
+  if (status === "rejected") {
+    return <Badge variant="destructive">已拒绝</Badge>;
+  }
+  if (status === "active") {
+    return <Badge variant="secondary">展示中</Badge>;
+  }
+  return <Badge variant="outline">已隐藏</Badge>;
+}
+
+function riskSummary(row: CirclePost | CircleComment) {
+  const risk = RISK_LABELS[row.riskLevel] ?? row.riskLevel;
+  const type = row.riskType ? ` · ${row.riskType}` : "";
+  const hits = [...row.matchedWords, ...row.matchedRules].slice(0, 4).join("、");
+  const detail = hits || (row.auditReason ? `原因：${row.auditReason}` : "");
+  return {
+    text: `${risk}${type}`,
+    detail,
+    high: row.riskLevel === "high",
+    medium: row.riskLevel === "medium",
+  };
+}
+
 export default function CirclesPage() {
   const confirm = useConfirm();
   const [posts, setPosts] = useState<CirclePost[]>([]);
   const [comments, setComments] = useState<CircleComment[]>([]);
-  const [status, setStatus] = useState<"all" | "active" | "hidden">("all");
+  const [status, setStatus] = useState<PostStatusFilter>("pending");
   const [keyword, setKeyword] = useState("");
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [selectedPostId, setSelectedPostId] = useState<string | null>(null);
   const [circleTypes, setCircleTypes] = useState<CircleTypeOption[]>([]);
+  const [rejecting, setRejecting] = useState<RejectTarget | null>(null);
+  const [rejectReason, setRejectReason] = useState("");
 
   const reload = useCallback(async () => {
     await handleApiResults({
       api: () =>
         Promise.all([
-          api.circlePosts.list({ status: status === "all" ? undefined : status }),
-          api.circleComments.list(),
+          Apis.circlePosts.list({ params: {} }),
+          Apis.circleComments.list({ params: {} }),
         ]),
       showLoading: setLoading,
       onSuccess: (res) => {
@@ -45,13 +98,13 @@ export default function CirclesPage() {
         setComments(res.data[1]);
       },
     });
-  }, [status]);
+  }, []);
 
   useEffect(() => {
     let active = true;
     void reload();
     void handleApiResults({
-      api: () => api.options.list(),
+      api: () => Apis.options.list({ params: {} }),
       showErrorToast: false,
       onSuccess: (res) => {
         if (active && res.data) setCircleTypes(res.data.circleTypes);
@@ -63,6 +116,7 @@ export default function CirclesPage() {
   }, [reload]);
 
   const visiblePosts = posts.filter((post) => {
+    if (status !== "all" && post.status !== status) return false;
     const kw = keyword.trim().toLowerCase();
     if (!kw) return true;
     return JSON.stringify(post).toLowerCase().includes(kw);
@@ -70,12 +124,29 @@ export default function CirclesPage() {
 
   const selectedPost = posts.find((post) => post.id === selectedPostId) ?? null;
   const selectedComments = comments.filter((comment) => comment.postId === selectedPostId);
+  const pendingComments = comments.filter((comment) => comment.status === "pending");
+  const statusCounts: Record<PostStatusFilter, number> = {
+    all: posts.length,
+    pending: posts.filter((post) => post.status === "pending").length,
+    active: posts.filter((post) => post.status === "active").length,
+    rejected: posts.filter((post) => post.status === "rejected").length,
+    hidden: posts.filter((post) => post.status === "hidden").length,
+  };
+
+  function typeLabel(type: string) {
+    if (type === "general") return "自由发布";
+    return circleTypes.find((option) => option.code === type)?.label["zh-Hans"] ?? type;
+  }
+
+  function postLabel(post: CirclePost) {
+    return post.title || post.content.slice(0, 24) || "这条动态";
+  }
 
   async function toggleStatus(post: CirclePost) {
     const next = post.status === "active" ? "hidden" : "active";
     setBusyId(post.id);
     await handleApiResults({
-      api: () => api.circlePosts.updateStatus({ id: post.id, status: next }),
+      api: () => Apis.circlePosts.updateStatus({ pathParams: { id: post.id }, data: { status: next } }),
       successMessage: t("common.updated"),
       showLoading: (val) => {
         if (!val) setBusyId(null);
@@ -84,15 +155,63 @@ export default function CirclesPage() {
     });
   }
 
+  async function approvePost(post: CirclePost) {
+    setBusyId(post.id);
+    await handleApiResults({
+      api: () => Apis.circlePosts.audit({ pathParams: { id: post.id }, data: { decision: "approve" } }),
+      successMessage: "已通过审核",
+      showLoading: (val) => {
+        if (!val) setBusyId(null);
+      },
+      onSuccess: () => void reload(),
+    });
+  }
+
+  async function approveComment(comment: CircleComment) {
+    setBusyId(comment.id);
+    await handleApiResults({
+      api: () => Apis.circleComments.audit({ pathParams: { id: comment.id }, data: { decision: "approve" } }),
+      successMessage: "评论已通过审核",
+      showLoading: (val) => {
+        if (!val) setBusyId(null);
+      },
+      onSuccess: () => void reload(),
+    });
+  }
+
+  async function submitReject() {
+    if (!rejecting) return;
+    const target = rejecting;
+    const reason = rejectReason.trim() || undefined;
+    setBusyId(target.id);
+    await handleApiResults({
+      api: async () => {
+        if (target.kind === "post") {
+          return Apis.circlePosts.audit({ pathParams: { id: target.id }, data: { decision: "reject", reason } });
+        }
+        return Apis.circleComments.audit({ pathParams: { id: target.id }, data: { decision: "reject", reason } });
+      },
+      successMessage: "已拒绝该内容",
+      showLoading: (val) => {
+        if (!val) setBusyId(null);
+      },
+      onSuccess: () => {
+        setRejecting(null);
+        setRejectReason("");
+        void reload();
+      },
+    });
+  }
+
   async function removePost(post: CirclePost) {
     const ok = await confirm({
       title: t("common.delete"),
-      description: `确定删除「${post.title || post.content.slice(0, 24) || "这条动态"}」吗？`,
+      description: `确定删除「${postLabel(post)}」吗？`,
     });
     if (!ok) return;
     setBusyId(post.id);
     await handleApiResults({
-      api: () => api.circlePosts.delete({ id: post.id }),
+      api: () => Apis.circlePosts.delete({ pathParams: { id: post.id } }),
       successMessage: t("common.deleted"),
       showLoading: (val) => {
         if (!val) setBusyId(null);
@@ -112,7 +231,7 @@ export default function CirclesPage() {
     if (!ok) return;
     setBusyId(comment.id);
     await handleApiResults({
-      api: () => api.circleComments.delete({ id: comment.id }),
+      api: () => Apis.circleComments.delete({ pathParams: { id: comment.id } }),
       successMessage: t("common.deleted"),
       showLoading: (val) => {
         if (!val) setBusyId(null);
@@ -130,11 +249,7 @@ export default function CirclesPage() {
     new CustomColumn<CirclePost>({
       key: "type",
       labelKey: "类型",
-      render: ({ row }) => (
-        <Badge variant="outline">
-          {circleTypes.find((option) => option.code === row.type)?.label["zh-Hans"] ?? row.type}
-        </Badge>
-      ),
+      render: ({ row }) => <Badge variant="outline">{typeLabel(row.type)}</Badge>,
     }),
     new TextColumn<CirclePost>({
       key: "title",
@@ -144,11 +259,26 @@ export default function CirclesPage() {
     new CustomColumn<CirclePost>({
       key: "status",
       labelKey: "状态",
-      render: ({ row }) => (
-        <Badge variant={row.status === "active" ? "secondary" : "destructive"}>
-          {row.status === "active" ? "展示中" : "已隐藏"}
-        </Badge>
-      ),
+      render: ({ row }) => statusBadge(row.status),
+    }),
+    new CustomColumn<CirclePost>({
+      key: "risk",
+      labelKey: "风险",
+      render: ({ row }) => {
+        const risk = riskSummary(row);
+        return (
+          <div className="max-w-[220px] space-y-1">
+            <Badge variant={risk.high ? "destructive" : risk.medium ? "outline" : "secondary"}>
+              {risk.text}
+            </Badge>
+            {risk.detail && (
+              <p className="truncate text-[11px] text-muted-foreground" title={risk.detail}>
+                {risk.detail}
+              </p>
+            )}
+          </div>
+        );
+      },
     }),
     new NumberColumn<CirclePost>({
       key: "commentCount",
@@ -164,12 +294,32 @@ export default function CirclesPage() {
       key: "actions",
       labelKey: t("common.actions"),
       render: ({ row }) => (
-        <div className="flex items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1">
+          {row.status === "pending" ? (
+            <>
+              <Button variant="default" size="xs" disabled={busyId === row.id} onClick={() => void approvePost(row)}>
+                通过
+              </Button>
+              <Button
+                variant="ghost"
+                size="xs"
+                className="text-destructive"
+                disabled={busyId === row.id}
+                onClick={() => {
+                  setRejectReason("");
+                  setRejecting({ kind: "post", id: row.id, label: postLabel(row) });
+                }}
+              >
+                拒绝
+              </Button>
+            </>
+          ) : (
+            <Button variant="ghost" size="xs" disabled={busyId === row.id} onClick={() => void toggleStatus(row)}>
+              {row.status === "active" ? "隐藏" : "恢复"}
+            </Button>
+          )}
           <Button variant="ghost" size="xs" onClick={() => setSelectedPostId(row.id)}>
             评论
-          </Button>
-          <Button variant="ghost" size="xs" disabled={busyId === row.id} onClick={() => void toggleStatus(row)}>
-            {row.status === "active" ? "隐藏" : "恢复"}
           </Button>
           <Button
             variant="ghost"
@@ -189,27 +339,76 @@ export default function CirclesPage() {
     <div className="space-y-3">
       <PageHeader title={t("nav.circles")} subtitle={t("nav.descriptions.circles")} />
       <div className="flex flex-wrap items-center gap-2">
-        {(["all", "active", "hidden"] as const).map((value) => (
+        {(["all", "pending", "active", "rejected", "hidden"] as const).map((value) => (
           <Button
             key={value}
             size="xs"
             variant={status === value ? "default" : "outline"}
             onClick={() => setStatus(value)}
           >
-            {value === "all" ? "全部" : value === "active" ? "展示中" : "已隐藏"}
+            {value === "all" ? "全部" : STATUS_LABELS[value]}（{statusCounts[value]}）
           </Button>
         ))}
         <div className="ml-auto w-full max-w-xs">
           <SearchBar placeholderKey="common.search" onSearch={({ keyword: value }) => setKeyword(value)} />
         </div>
       </div>
+
+      {pendingComments.length > 0 && (
+        <div className="space-y-2 rounded-lg border border-amber-500/30 bg-amber-500/5 p-4">
+          <div className="text-sm font-medium">待审核评论（{pendingComments.length}）</div>
+          <div className="space-y-2">
+            {pendingComments.map((comment) => {
+              const risk = riskSummary(comment);
+              const post = posts.find((item) => item.id === comment.postId);
+              return (
+                <div key={comment.id} className="flex flex-wrap items-start justify-between gap-3 border-b py-2 text-xs last:border-b-0">
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div>
+                      <span className="font-medium">{comment.author?.nickname ?? "Traveler"}：</span>
+                      <span>{comment.content}</span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+                      <Badge variant={risk.high ? "destructive" : "outline"}>{risk.text}</Badge>
+                      {post && <span>所属动态：{postLabel(post)}</span>}
+                      {risk.detail && <span title={risk.detail}>{risk.detail}</span>}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <Button variant="default" size="xs" disabled={busyId === comment.id} onClick={() => void approveComment(comment)}>
+                      通过
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      className="text-destructive"
+                      disabled={busyId === comment.id}
+                      onClick={() => {
+                        setRejectReason("");
+                        setRejecting({
+                          kind: "comment",
+                          id: comment.id,
+                          label: `${comment.author?.nickname ?? "Traveler"}：${comment.content.slice(0, 24)}`,
+                        });
+                      }}
+                    >
+                      拒绝
+                    </Button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       <DataTable columns={columns} rows={visiblePosts} rowKey={(row) => row.id} loading={loading} />
 
       {selectedPost && (
         <div className="rounded-lg border bg-card p-4 space-y-3">
           <div className="flex items-center justify-between">
             <div className="text-sm font-medium">
-              「{selectedPost.title || selectedPost.content.slice(0, 40)}」的评论（{selectedComments.length}）
+              「{postLabel(selectedPost)}」的评论（{selectedComments.length}）
             </div>
             <Button variant="ghost" size="xs" onClick={() => setSelectedPostId(null)}>
               关闭
@@ -219,27 +418,106 @@ export default function CirclesPage() {
             <p className="text-xs text-muted-foreground">暂无评论</p>
           ) : (
             <div className="space-y-2">
-              {selectedComments.map((comment) => (
-                <div key={comment.id} className="flex items-center justify-between gap-3 border-b py-2 text-xs">
-                  <div>
-                    <span className="font-medium">{comment.author?.nickname ?? "Traveler"}：</span>
-                    <span>{comment.content}</span>
+              {selectedComments.map((comment) => {
+                const risk = riskSummary(comment);
+                return (
+                  <div key={comment.id} className="flex flex-wrap items-start justify-between gap-3 border-b py-2 text-xs last:border-b-0">
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-medium">{comment.author?.nickname ?? "Traveler"}：</span>
+                        <span>{comment.content}</span>
+                        {statusBadge(comment.status)}
+                      </div>
+                      {(comment.status !== "active" || comment.riskLevel !== "none") && (
+                        <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+                          <Badge variant={risk.high ? "destructive" : "outline"}>{risk.text}</Badge>
+                          {risk.detail && <span title={risk.detail}>{risk.detail}</span>}
+                          {comment.reviewMethod === "manual" && <span>人工审核</span>}
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1">
+                      {comment.status === "pending" && (
+                        <>
+                          <Button variant="default" size="xs" disabled={busyId === comment.id} onClick={() => void approveComment(comment)}>
+                            通过
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="xs"
+                            className="text-destructive"
+                            disabled={busyId === comment.id}
+                            onClick={() => {
+                              setRejectReason("");
+                              setRejecting({
+                                kind: "comment",
+                                id: comment.id,
+                                label: `${comment.author?.nickname ?? "Traveler"}：${comment.content.slice(0, 24)}`,
+                              });
+                            }}
+                          >
+                            拒绝
+                          </Button>
+                        </>
+                      )}
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        className="text-destructive"
+                        disabled={busyId === comment.id}
+                        onClick={() => void removeComment(comment)}
+                      >
+                        {t("common.delete")}
+                      </Button>
+                    </div>
                   </div>
-                  <Button
-                    variant="ghost"
-                    size="xs"
-                    className="text-destructive"
-                    disabled={busyId === comment.id}
-                    onClick={() => void removeComment(comment)}
-                  >
-                    {t("common.delete")}
-                  </Button>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
       )}
+
+      <Modal
+        open={!!rejecting}
+        onOpenChange={(open) => {
+          if (!open && !busyId) {
+            setRejecting(null);
+            setRejectReason("");
+          }
+        }}
+        title={rejecting?.kind === "comment" ? "拒绝评论" : "拒绝动态"}
+        description={rejecting ? `「${rejecting.label}」拒绝后不会在前台展示，原因会记录到审核记录中。` : undefined}
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={!!busyId}
+              onClick={() => {
+                setRejecting(null);
+                setRejectReason("");
+              }}
+            >
+              {t("common.cancel")}
+            </Button>
+            <Button type="button" variant="destructive" disabled={!!busyId} onClick={() => void submitReject()}>
+              确认拒绝
+            </Button>
+          </>
+        }
+      >
+        <div className="grid gap-1.5">
+          <Label htmlFor="circle-reject-reason">拒绝原因（可选，最多 64 字）</Label>
+          <Textarea
+            id="circle-reject-reason"
+            value={rejectReason}
+            maxLength={64}
+            placeholder="例如：包含联系方式 / 不适宜内容 / 人工复核不通过"
+            onChange={(event) => setRejectReason(event.target.value)}
+          />
+        </div>
+      </Modal>
     </div>
   );
 }

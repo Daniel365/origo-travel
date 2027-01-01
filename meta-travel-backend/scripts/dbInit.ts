@@ -24,6 +24,9 @@ import {
   RecommendedRoute,
   SiteConfig,
   SiteConfigTranslation,
+  SystemConfig,
+  SystemConfigStatus,
+  SystemConfigType,
 } from '@travel/middleground';
 import { existsSync, readFileSync } from 'fs';
 import { join } from 'path';
@@ -47,6 +50,8 @@ async function main() {
     await seedDestination({ dataSource });
     await seedMembership({ dataSource });
     await seedSiteConfig({ dataSource });
+    await seedAiConfig({ dataSource });
+    await seedSystemConfig({ dataSource });
     await seedContent({ dataSource });
     await seedCircleDemo({ dataSource });
   } finally {
@@ -65,6 +70,11 @@ async function seedAdmin({ dataSource }: { dataSource: DataSource }) {
   });
   await repo.save(repo.create({ username: 'admin', passwordHash, role: ConsoleRole.admin }));
   console.log('console admin created (username: admin, password: CONSOLE_SEED_ADMIN_PASSWORD)');
+  const email = process.env.CONSOLE_SEED_ADMIN_EMAIL?.trim().toLowerCase();
+  if (email) {
+    await repo.update({ username: 'admin' }, { email, emailVerifiedAt: new Date() });
+    console.log('console admin email seeded (CONSOLE_SEED_ADMIN_EMAIL)');
+  }
 }
 
 async function seedDestination({ dataSource }: { dataSource: DataSource }) {
@@ -164,6 +174,87 @@ async function seedSiteConfig({ dataSource }: { dataSource: DataSource }) {
     );
   }
   console.log('site config seeded: 沅弈游 / MetaTravel');
+}
+
+async function seedAiConfig({ dataSource }: { dataSource: DataSource }) {
+  const repo = dataSource.getRepository(SystemConfig);
+  if (await repo.existsBy({ key: 'ai_config' })) {
+    console.log('ai_config already exists');
+    return;
+  }
+  await repo.save(
+    repo.create({
+      key: 'ai_config',
+      name: 'AI 模型配置',
+      description: '透传给 meta-travel-agent 的模型配置；provider=openai 需要填 api_key，本地默认 mock',
+      type: SystemConfigType.json,
+      value: JSON.stringify({
+        provider: 'mock',
+        api_key: '',
+        api_base: 'https://api.openai.com/v1',
+        model: 'gpt-4o-mini',
+        timeout: 60,
+        temperature: 0.4,
+      }),
+      status: SystemConfigStatus.enabled,
+      extra: null,
+    }),
+  );
+  console.log('ai_config seeded (provider=mock)');
+}
+
+async function seedSystemConfig({ dataSource }: { dataSource: DataSource }) {
+  const repo = dataSource.getRepository(SystemConfig);
+  const rows = [
+    {
+      key: 'email_config',
+      name: '邮件发送配置',
+      description: 'SMTP 邮箱配置；provider 选 local 时仅本地打印验证码，不发信',
+      value: {
+        provider: process.env.EMAIL_PROVIDER || 'local',
+        smtp_host: process.env.SMTP_HOST || '',
+        smtp_port: Number(process.env.SMTP_PORT || 465),
+        smtp_secure: process.env.SMTP_SECURE !== 'false',
+        smtp_user: process.env.SMTP_USER || '',
+        smtp_pass: process.env.SMTP_PASS || '',
+        from_name: process.env.SMTP_FROM_NAME || '沅弈游 MetaTravel',
+      },
+    },
+    {
+      key: 'email_verification',
+      name: '邮箱验证码配置',
+      description: '控制各场景是否需要邮箱验证码；布尔值 true/false',
+      value: {
+        register: process.env.EMAIL_VERIFICATION_REGISTER === 'true',
+        reset_password: true,
+        bind_email: true,
+        login: false,
+        codeLength: 6,
+        codeTtlSeconds: 300,
+        sendIntervalSeconds: 60,
+        maxSendsPerHour: 10,
+        maxVerifyAttempts: 5,
+      },
+    },
+  ];
+  for (const row of rows) {
+    if (await repo.existsBy({ key: row.key })) {
+      console.log(`${row.key} already exists`);
+      continue;
+    }
+    await repo.save(
+      repo.create({
+        key: row.key,
+        name: row.name,
+        description: row.description,
+        type: SystemConfigType.json,
+        value: JSON.stringify(row.value),
+        status: SystemConfigStatus.enabled,
+        extra: null,
+      }),
+    );
+    console.log(`${row.key} seeded`);
+  }
 }
 
 async function seedContent({ dataSource }: { dataSource: DataSource }) {

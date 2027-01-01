@@ -16,7 +16,17 @@
       "entryFile": "apps/app/src/main",
       "sourceRoot": "apps/app/src",
       "compilerOptions": {
-        "tsConfigPath": "apps/app/tsconfig.build.json"
+        "tsConfigPath": "apps/app/tsconfig.build.json",
+        "plugins": [
+          {
+            "name": "@nestjs/swagger",
+            "options": {
+              "dtoFileNameSuffix": [".dto.ts", ".view.ts", ".entity.ts"],
+              "classValidatorShim": true,
+              "introspectComments": true
+            }
+          }
+        ]
       }
     },
     "console": {
@@ -25,7 +35,17 @@
       "entryFile": "apps/console/src/main",
       "sourceRoot": "apps/console/src",
       "compilerOptions": {
-        "tsConfigPath": "apps/console/tsconfig.build.json"
+        "tsConfigPath": "apps/console/tsconfig.build.json",
+        "plugins": [
+          {
+            "name": "@nestjs/swagger",
+            "options": {
+              "dtoFileNameSuffix": [".dto.ts", ".view.ts", ".entity.ts"],
+              "classValidatorShim": true,
+              "introspectComments": true
+            }
+          }
+        ]
       }
     },
     "core": {

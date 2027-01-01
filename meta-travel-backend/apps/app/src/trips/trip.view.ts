@@ -27,6 +27,10 @@ export interface TripView {
   id: string;
   title: string;
   query: string;
+  /** private 仅本人；public 圈友可只读查看 */
+  visibility: 'private' | 'public';
+  /** 当前查看者是否本人；非本人（仅公开行程）时为 false，前端据此进入只读态 */
+  mine: boolean;
   startDate: string;
   destination: { code: string; name: string };
   parsed: Parsed;
@@ -45,6 +49,7 @@ export interface TripSummaryView {
   id: string;
   title: string;
   destinationCode: string;
+  visibility: 'private' | 'public';
   days: number;
   startDate: string;
   wedding: boolean;
@@ -58,22 +63,28 @@ export class TripViews {
     trip,
     destination,
     engine,
+    viewerId,
   }: {
     trip: Trip;
     destination: Destination | null;
     engine: BaseItineraryEngine;
+    viewerId?: string;
   }): TripView {
+    const mine = !viewerId || viewerId === trip.userId;
     return {
       id: trip.id,
       title: trip.title,
       query: trip.query,
+      visibility: trip.visibility ?? 'private',
+      mine,
       startDate: trip.startDate,
       destination: { code: trip.destinationCode, name: destination?.name || trip.destinationCode },
       parsed: trip.parsed,
       prefs: trip.prefs,
       days: trip.days,
       hotelPick: trip.hotelPick,
-      checklist: trip.checklist,
+      // 圈友只读查看时不暴露作者的出行清单勾选状态
+      checklist: mine ? trip.checklist : {},
       risks: trip.risks,
       budget: trip.budget,
       kb: TripViews.kb({ trip, destination, engine }),
@@ -87,6 +98,7 @@ export class TripViews {
       id: trip.id,
       title: trip.title,
       destinationCode: trip.destinationCode,
+      visibility: trip.visibility ?? 'private',
       days: trip.days.length,
       startDate: trip.startDate,
       wedding: trip.wedding,

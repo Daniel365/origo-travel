@@ -14,7 +14,13 @@ export class QuotaService {
   ) {}
 
   /** Latest enabled plan config wins; falls back to env defaults when unconfigured. */
-  async limitFor({ plan, planCode }: { plan: UserPlan; planCode?: string | null }): Promise<number> {
+  async limitFor({
+    plan,
+    planCode,
+  }: {
+    plan: UserPlan;
+    planCode?: string | null;
+  }): Promise<number> {
     return this.plans.dailyLimitFor({ plan, planCode });
   }
 

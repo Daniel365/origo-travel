@@ -1,9 +1,16 @@
-import { Injectable } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
+import { Injectable, Logger } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
+import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { CodedError, ErrorCode, visibleOptions } from '@travel/core';
 import {
+  AgentClient,
   AppUser,
+  SYSTEM_CONFIG_KEYS,
+  SystemConfigService,
+  buildCircleAccessConfigFromDb,
   CircleComment,
+  CircleCommentReviewMethod,
+  CircleCommentRiskLevel,
   CircleCommentStatus,
   CircleFavorite,
   CircleLike,
@@ -11,11 +18,23 @@ import {
   CirclePost,
   CirclePostStatus,
   CirclePostType,
+  CircleReviewMethod,
+  CircleRiskLevel,
   SiteConfigService,
   Trip,
 } from '@travel/middleground';
-import { In, Repository } from 'typeorm';
+import { DataSource, EntityManager, In, Repository } from 'typeorm';
+import { NotificationService } from '../notification/notification.service';
 import { CreateCommentDto, CreatePostDto } from './circle.dto';
+
+interface AuditOutcome {
+  decision: 'approve' | 'reject' | 'manual';
+  riskLevel: CircleRiskLevel;
+  riskType: string | null;
+  matchedWords: string[];
+  matchedRules: string[];
+  auditReason: string | null;
+}
 
 export interface CircleQuery {
   userId?: string;
@@ -28,6 +47,8 @@ export interface CircleQuery {
 
 @Injectable()
 export class CircleService {
+  private readonly logger = new Logger(CircleService.name);
+
   constructor(
     @InjectRepository(CirclePost) private readonly posts: Repository<CirclePost>,
     @InjectRepository(CircleComment) private readonly comments: Repository<CircleComment>,
@@ -36,7 +57,49 @@ export class CircleService {
     @InjectRepository(AppUser) private readonly users: Repository<AppUser>,
     @InjectRepository(Trip) private readonly trips: Repository<Trip>,
     private readonly siteConfig: SiteConfigService,
+    private readonly notifications: NotificationService,
+    private readonly agentClient: AgentClient,
+    private readonly systemConfig: SystemConfigService,
+    @InjectDataSource() private readonly dataSource: DataSource,
   ) {}
+
+  /** 未登录访客可见条数上限，来自 system-config / circle_access（默认 3） */
+  private async guestPostLimit(): Promise<number> {
+    const stored = await this.systemConfig.getConfig({ key: SYSTEM_CONFIG_KEYS.circleAccess });
+    return buildCircleAccessConfigFromDb({ stored }).guestPostLimit;
+  }
+
+  /** 调 Agent 判定；引擎不可用 / 协议异常一律转人工，绝不自动放行 */
+  private async judgeAudit(
+    scene: 'circle_post' | 'circle_comment',
+    fields: Record<string, string>,
+  ): Promise<AuditOutcome> {
+    const requestId = randomUUID();
+    let result = null;
+    try {
+      result = await this.agentClient.auditContent({ request: { scene, fields, requestId } });
+    } catch (err) {
+      this.logger.warn(`audit call failed requestId=${requestId}: ${String(err)}`);
+    }
+    if (!result) {
+      return {
+        decision: 'manual',
+        riskLevel: CircleRiskLevel.none,
+        riskType: null,
+        matchedWords: [],
+        matchedRules: [],
+        auditReason: 'audit_unavailable',
+      };
+    }
+    return {
+      decision: result.decision,
+      riskLevel: result.riskLevel as CircleRiskLevel,
+      riskType: result.riskType,
+      matchedWords: result.matchedWords,
+      matchedRules: result.matchedRules,
+      auditReason: result.decision === 'reject' ? (result.riskType ?? 'other') : null,
+    };
+  }
 
   private async authorMap(userIds: string[]) {
     if (!userIds.length) return new Map<string, { id: string; nickname: string }>();
@@ -52,12 +115,28 @@ export class CircleService {
     const [authors, likedRows, favRows] = await Promise.all([
       this.authorMap(posts.map((p) => p.userId)),
       viewerId && ids.length
-        ? this.likes.find({ where: { userId: viewerId, postId: In(ids) }, select: { postId: true } })
+        ? this.likes.find({
+            where: { userId: viewerId, postId: In(ids) },
+            select: { postId: true },
+          })
         : Promise.resolve([]),
       viewerId && ids.length
-        ? this.favoriteRows.find({ where: { userId: viewerId, postId: In(ids) }, select: { postId: true } })
+        ? this.favoriteRows.find({
+            where: { userId: viewerId, postId: In(ids) },
+            select: { postId: true },
+          })
         : Promise.resolve([]),
     ]);
+    const tripIds = [
+      ...new Set(posts.map((p) => p.tripId).filter((id): id is string => Boolean(id))),
+    ];
+    const tripRows = tripIds.length
+      ? await this.trips.find({
+          where: { id: In(tripIds) },
+          select: { id: true, visibility: true },
+        })
+      : [];
+    const tripVis = new Map(tripRows.map((t) => [t.id, t.visibility]));
     const liked = new Set(likedRows.map((r) => r.postId));
     const favorited = new Set(favRows.map((r) => r.postId));
     return posts.map((post) => ({
@@ -68,12 +147,17 @@ export class CircleService {
       likedByMe: liked.has(post.id),
       favoritedByMe: favorited.has(post.id),
       mine: viewerId === post.userId,
+      tripPublic: Boolean(viewerId) && post.tripId ? tripVis.get(post.tripId) === 'public' : false,
     }));
   }
 
   async list(query: CircleQuery) {
-    const page = Math.max(1, query.page ?? 1);
-    const pageSize = Math.min(50, Math.max(1, query.pageSize ?? 12));
+    const isGuest = !query.userId;
+    const guestLimit = isGuest ? await this.guestPostLimit() : undefined;
+    const page = isGuest ? 1 : Math.max(1, query.page ?? 1);
+    const pageSize = isGuest
+      ? guestLimit!
+      : Math.min(50, Math.max(1, query.pageSize ?? 12));
     const qb = this.posts
       .createQueryBuilder('p')
       .where('p.status = :status', { status: CirclePostStatus.active });
@@ -94,7 +178,13 @@ export class CircleService {
       .take(pageSize)
       .getManyAndCount();
     const decorated = await this.decorate(items, query.userId);
-    return { items: decorated, total, page, pageSize };
+    return {
+      items: decorated,
+      total: isGuest ? Math.min(total, guestLimit!) : total,
+      page,
+      pageSize,
+      ...(isGuest ? { guestLimit } : {}),
+    };
   }
 
   async favorites(userId: string, page = 1, pageSize = 12) {
@@ -108,7 +198,7 @@ export class CircleService {
     });
     const ids = rows.map((r) => r.postId);
     const posts = ids.length
-      ? await this.posts.find({ where: { id: In(ids) } })
+      ? await this.posts.find({ where: { id: In(ids), status: CirclePostStatus.active } })
       : [];
     const byId = new Map(posts.map((p) => [p.id, p]));
     const ordered = ids.map((id) => byId.get(id)).filter((p): p is CirclePost => Boolean(p));
@@ -117,8 +207,16 @@ export class CircleService {
   }
 
   async detail(id: string, viewerId?: string) {
+    // 未登录不可查看圈子详情（含圈友分享的行程快照与评论）
+    if (!viewerId) {
+      throw new CodedError({ code: ErrorCode.COMMON_UNAUTHORIZED });
+    }
     const post = await this.posts.findOne({ where: { id } });
     if (!post || post.status === CirclePostStatus.hidden) {
+      throw new CodedError({ code: ErrorCode.COMMON_NOT_FOUND });
+    }
+    // 待审 / 已拒绝只有作者本人可见，其他人按不存在处理
+    if (post.status !== CirclePostStatus.active && viewerId !== post.userId) {
       throw new CodedError({ code: ErrorCode.COMMON_NOT_FOUND });
     }
     const [decorated] = await this.decorate([post], viewerId);
@@ -140,7 +238,9 @@ export class CircleService {
   async create(userId: string, dto: CreatePostDto) {
     const catalog = await this.siteConfig.getOptions();
     const allowedTypes = visibleOptions({ options: catalog.circleTypes }).map((item) => item.code);
-    if (!allowedTypes.includes(dto.type)) {
+    // 不指定类型 = 自由发布；显式指定时仍须是后台启用的圈子类型
+    const type = dto.type?.trim() || CirclePostType.general;
+    if (type !== CirclePostType.general && !allowedTypes.includes(type)) {
       throw new CodedError({ code: ErrorCode.COMMON_VALIDATION_FAILED });
     }
     let planSnapshot: CirclePlanSnapshot | null = null;
@@ -156,11 +256,32 @@ export class CircleService {
         totalCny: trip.budget?.totalCny,
       };
       destinationCode = trip.destinationCode;
+      // 随帖选择公开/不公开：只动本人行程，不传时保持行程原状态
+      if (dto.tripPublic !== undefined) {
+        const next = dto.tripPublic ? 'public' : 'private';
+        if (trip.visibility !== next) {
+          await this.trips.update(
+            { id: trip.id, userId },
+            { visibility: next as Trip['visibility'] },
+          );
+        }
+      }
       if (!dto.title) dto.title = trip.title;
     }
+    const audit = await this.judgeAudit('circle_post', {
+      title: dto.title ?? '',
+      content: dto.content ?? '',
+      tags: (dto.tags ?? []).join(' '),
+    });
+    const status =
+      audit.decision === 'approve'
+        ? CirclePostStatus.active
+        : audit.decision === 'reject'
+          ? CirclePostStatus.rejected
+          : CirclePostStatus.pending;
     const post = this.posts.create({
       userId,
-      type: dto.type as CirclePostType,
+      type,
       title: dto.title ?? '',
       content: dto.content ?? '',
       tripId: dto.tripId ?? null,
@@ -168,6 +289,14 @@ export class CircleService {
       planSnapshot,
       images: dto.images ?? [],
       tags: dto.tags ?? [],
+      status,
+      reviewMethod: CircleReviewMethod.auto,
+      riskLevel: audit.riskLevel,
+      riskType: audit.riskType,
+      matchedWords: audit.matchedWords,
+      matchedRules: audit.matchedRules,
+      auditReason: audit.auditReason,
+      auditedAt: new Date(),
     });
     const saved = await this.posts.save(post);
     return this.detail(saved.id, userId);
@@ -188,37 +317,95 @@ export class CircleService {
 
   async like(userId: string, postId: string, liked: boolean) {
     await this.assertActivePost(postId);
-    const existing = await this.likes.findOne({ where: { userId, postId } });
-    if (liked && !existing) {
-      await this.likes.save(this.likes.create({ userId, postId }));
-      await this.posts.increment({ id: postId }, 'likeCount', 1);
-    } else if (!liked && existing) {
-      await this.likes.remove(existing);
-      await this.posts.decrement({ id: postId }, 'likeCount', 1);
-    }
+    await this.dataSource.transaction(async (manager) => {
+      const likes = manager.getRepository(CircleLike);
+      const posts = manager.getRepository(CirclePost);
+      const existing = await likes.findOne({ where: { userId, postId } });
+      if (liked && !existing) {
+        await likes.save(likes.create({ userId, postId }));
+        await posts.increment({ id: postId }, 'likeCount', 1);
+        await this.notifications.enqueueCircleEvent(
+          { type: 'like', postId, actorId: userId },
+          manager,
+        );
+      } else if (!liked && existing) {
+        await likes.remove(existing);
+        await posts.decrement({ id: postId }, 'likeCount', 1);
+      }
+    });
+    this.notifications.kick();
     return this.detail(postId, userId);
   }
 
   async favorite(userId: string, postId: string, favorited: boolean) {
     await this.assertActivePost(postId);
-    const existing = await this.favoriteRows.findOne({ where: { userId, postId } });
-    if (favorited && !existing) {
-      await this.favoriteRows.save(this.favoriteRows.create({ userId, postId }));
-      await this.posts.increment({ id: postId }, 'favoriteCount', 1);
-    } else if (!favorited && existing) {
-      await this.favoriteRows.remove(existing);
-      await this.posts.decrement({ id: postId }, 'favoriteCount', 1);
-    }
+    await this.dataSource.transaction(async (manager) => {
+      const favorites = manager.getRepository(CircleFavorite);
+      const posts = manager.getRepository(CirclePost);
+      const existing = await favorites.findOne({ where: { userId, postId } });
+      if (favorited && !existing) {
+        await favorites.save(favorites.create({ userId, postId }));
+        await posts.increment({ id: postId }, 'favoriteCount', 1);
+        await this.notifications.enqueueCircleEvent(
+          { type: 'favorite', postId, actorId: userId },
+          manager,
+        );
+      } else if (!favorited && existing) {
+        await favorites.remove(existing);
+        await posts.decrement({ id: postId }, 'favoriteCount', 1);
+      }
+    });
+    this.notifications.kick();
     return this.detail(postId, userId);
   }
 
   async addComment(userId: string, postId: string, dto: CreateCommentDto) {
     await this.assertActivePost(postId);
-    const comment = await this.comments.save(
-      this.comments.create({ postId, userId, content: dto.content.trim() }),
-    );
-    await this.posts.increment({ id: postId }, 'commentCount', 1);
-    return this.detail(postId, userId).then((detail) => ({ comment, detail }));
+    const content = dto.content.trim();
+    const audit = await this.judgeAudit('circle_comment', { content });
+    const approved = audit.decision === 'approve';
+    const status = approved
+      ? CircleCommentStatus.active
+      : audit.decision === 'reject'
+        ? CircleCommentStatus.rejected
+        : CircleCommentStatus.pending;
+    const auditFields = {
+      status,
+      reviewMethod: CircleCommentReviewMethod.auto,
+      riskLevel: audit.riskLevel as unknown as CircleCommentRiskLevel,
+      riskType: audit.riskType,
+      matchedWords: audit.matchedWords,
+      matchedRules: audit.matchedRules,
+      auditReason: audit.auditReason,
+      auditedAt: new Date(),
+    };
+    let comment!: CircleComment;
+    if (approved) {
+      await this.dataSource.transaction(async (manager: EntityManager) => {
+        const comments = manager.getRepository(CircleComment);
+        const posts = manager.getRepository(CirclePost);
+        comment = await comments.save(comments.create({ postId, userId, content, ...auditFields }));
+        await posts.increment({ id: postId }, 'commentCount', 1);
+        await this.notifications.enqueueCircleEvent(
+          {
+            type: 'comment',
+            postId,
+            actorId: userId,
+            commentId: comment.id,
+            commentContent: comment.content,
+          },
+          manager,
+        );
+      });
+      this.notifications.kick();
+    } else {
+      // 待审 / 被拒评论不计数、不通知，等待人工审核或作者修改
+      comment = await this.comments.save(
+        this.comments.create({ postId, userId, content, ...auditFields }),
+      );
+    }
+    const detail = await this.detail(postId, userId);
+    return { comment, detail };
   }
 
   async removeComment(userId: string, commentId: string) {

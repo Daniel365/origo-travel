@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Modal } from "@/components/ui/dialog";
 import { t } from "@/i18n";
 
 export interface ConfirmRequest {
@@ -42,29 +42,28 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
   return (
     <ConfirmContext.Provider value={confirm}>
       {children}
-      <Dialog
+      <Modal
         open={request !== null}
         onOpenChange={(open) => {
           if (!open) {
             settle({ value: false });
           }
         }}
-      >
-        <DialogContent showCloseButton={false}>
-          <DialogHeader>
-            <DialogTitle>{request && request.title}</DialogTitle>
-            <DialogDescription>{request && request.description}</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
+        title={request && request.title}
+        description={request && request.description}
+        closable={false}
+        elevated
+        footer={
+          <>
             <Button variant="outline" onClick={() => settle({ value: false })}>
               {t("common.cancel")}
             </Button>
             <Button variant={variant} onClick={() => settle({ value: true })}>
               {t("common.confirm")}
             </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </>
+        }
+      />
     </ConfirmContext.Provider>
   );
 }

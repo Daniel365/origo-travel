@@ -43,17 +43,21 @@ function DialogContent({
   className,
   children,
   showCloseButton = true,
+  elevated = false,
   ...props
 }: DialogPrimitive.Popup.Props & {
   showCloseButton?: boolean
+  /** 叠在其它弹窗之上时提高层级 */
+  elevated?: boolean
 }) {
   return (
     <DialogPortal>
-      <DialogOverlay />
+      <DialogOverlay className={elevated ? "z-[90]" : undefined} />
       <DialogPrimitive.Popup
         data-slot="dialog-content"
         className={cn(
-          "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          "fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto rounded-xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          elevated && "z-[100]",
           className
         )}
         {...props}
@@ -102,7 +106,7 @@ function DialogFooter({
     <div
       data-slot="dialog-footer"
       className={cn(
-        "-mx-4 -mb-4 flex flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/50 p-4 sm:flex-row sm:justify-end",
+        "-mx-4 -mb-4 mt-1 flex flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/50 p-4 sm:flex-row sm:justify-end",
         className
       )}
       {...props}
@@ -146,6 +150,66 @@ function DialogDescription({
   )
 }
 
+/**
+ * 弹窗封装（对齐 meta-tactics-media Dialog.vue）：
+ * open / title / description / closable / elevated / footer / children 一套口径；
+ * closable=false 时同时关闭 X、Esc 与点遮罩关闭。
+ */
+export interface ModalProps {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  title?: React.ReactNode
+  description?: React.ReactNode
+  closable?: boolean
+  elevated?: boolean
+  className?: string
+  footer?: React.ReactNode
+  children?: React.ReactNode
+}
+
+function Modal({
+  open,
+  onOpenChange,
+  title,
+  description,
+  closable = true,
+  elevated = false,
+  className,
+  footer,
+  children,
+}: ModalProps) {
+  return (
+    <Dialog
+      open={open}
+      disablePointerDismissal={!closable}
+      onOpenChange={(next, details) => {
+        if (!closable && !next) {
+          details.cancel()
+          return
+        }
+        onOpenChange(next)
+      }}
+    >
+      <DialogContent
+        elevated={elevated}
+        showCloseButton={closable}
+        className={cn("sm:max-w-md", className)}
+      >
+        {title || description ? (
+          <DialogHeader className="pr-6">
+            {title && <DialogTitle>{title}</DialogTitle>}
+            {description && <DialogDescription>{description}</DialogDescription>}
+          </DialogHeader>
+        ) : (
+          <DialogTitle className="sr-only">对话框</DialogTitle>
+        )}
+        {children}
+        {footer !== undefined && <DialogFooter>{footer}</DialogFooter>}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 export {
   Dialog,
   DialogClose,
@@ -157,4 +221,5 @@ export {
   DialogPortal,
   DialogTitle,
   DialogTrigger,
+  Modal,
 }

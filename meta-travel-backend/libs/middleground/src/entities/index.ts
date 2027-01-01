@@ -15,6 +15,12 @@ export * from './circlePost.entity';
 export * from './circleComment.entity';
 export * from './circleLike.entity';
 export * from './circleFavorite.entity';
+export * from './notification.entity';
+export * from './notificationOutbox.entity';
+export * from './notificationPreference.entity';
+export * from './messageTemplate.entity';
+export * from './systemConfig.entity';
+export * from './emailCaptcha.entity';
 import { AiGenerationLog } from './aiGenerationLog.entity';
 import { AppUser } from './appUser.entity';
 import { Attraction } from './attraction.entity';
@@ -24,8 +30,14 @@ import { CircleLike } from './circleLike.entity';
 import { CirclePost } from './circlePost.entity';
 import { ConsoleUser } from './consoleUser.entity';
 import { Destination } from './destination.entity';
+import { MessageTemplate } from './messageTemplate.entity';
+import { SystemConfig } from './systemConfig.entity';
+import { EmailCaptcha } from './emailCaptcha.entity';
 import { MembershipBenefit } from './membershipBenefit.entity';
 import { MembershipPlan } from './membershipPlan.entity';
+import { Notification } from './notification.entity';
+import { NotificationOutboxRow } from './notificationOutbox.entity';
+import { NotificationPreference } from './notificationPreference.entity';
 import { PromptTemplate } from './promptTemplate.entity';
 import { RecommendedRoute } from './recommendedRoute.entity';
 import { SiteConfig, SiteConfigTranslation } from './siteConfig.entity';
@@ -50,4 +62,10 @@ export const ENTITIES = [
   CircleComment,
   CircleLike,
   CircleFavorite,
+  Notification,
+  NotificationOutboxRow,
+  NotificationPreference,
+  MessageTemplate,
+  SystemConfig,
+  EmailCaptcha,
 ];

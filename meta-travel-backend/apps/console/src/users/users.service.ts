@@ -115,8 +115,8 @@ export class UsersService extends BaseCrudService<AppUser> {
       }
     } else if (plan === UserPlan.member) {
       spec =
-        (await this.plans.findPlanBy({ isDefault: true, enabled: true }))
-        || (await this.plans.findPlanBy({ code: 'member' }));
+        (await this.plans.findPlanBy({ isDefault: true, enabled: true })) ||
+        (await this.plans.findPlanBy({ code: 'member' }));
     }
 
     if (!spec && planCode === MEMBERSHIP_BASE_PLAN_CODE) {

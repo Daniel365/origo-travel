@@ -13,14 +13,17 @@ import {
 import {
   AgentClient,
   AgentPlan,
+  AiConfigService,
   AiGenerationLog,
   AppUser,
   Destination,
   DestinationCacheService,
   resolveEffectivePlan,
   Trip,
+  TripVisibility,
 } from '@travel/middleground';
 import { Repository } from 'typeorm';
+import { GenProgress, GenProgressHandler, InternalGenerateResult } from './generate-progress';
 import { QuotaService } from './quota.service';
 import { TripSummaryView, TripView, TripViews } from './trip.view';
 import { ChecklistDto, GenerateDto, HotelsDto, ItineraryDto, OptimizeDto } from './trips.dto';
@@ -61,13 +64,25 @@ export class TripsService {
     private readonly agent: AgentClient,
     private readonly engine: ItineraryEngine,
     private readonly quota: QuotaService,
+    private readonly aiConfig: AiConfigService,
   ) {}
 
-  async generate({ userId, dto }: { userId: string; dto: GenerateDto }): Promise<TripView> {
+  async generate({
+    userId,
+    dto,
+    taskId,
+    onProgress,
+  }: {
+    userId: string;
+    dto: GenerateDto;
+    taskId?: string;
+    onProgress?: GenProgressHandler;
+  }): Promise<InternalGenerateResult> {
     const startDate = dto.startDate || businessDate({ offsetDays: 30 });
     if (startDate < businessDate()) {
       throw this.invalid({ field: 'startDate', rule: 'minDate' });
     }
+    this.emitProgress(onProgress, taskId, { stage: 'parsing', progress: 8 });
     // Resolve the destination before charging the quota.
     const destination = await this.matchDestination({ query: dto.query });
     const user = await this.users.findOneByOrFail({ id: userId });
@@ -77,18 +92,60 @@ export class TripsService {
       plan: effectivePlan,
       planCode: user.planCode,
     });
+    // 文档 §5：配额检查在 parsing 之后、kb_match 之前；未收录目的地统一落到 ai-generic，即 AI 辅助生成
+    const aiAssist = destination.code === AI_GENERIC_DESTINATION_CODE;
+    this.emitProgress(onProgress, taskId, {
+      stage: 'kb_match',
+      progress: 22,
+      aiAssist,
+      destination: { code: destination.code, name: destination.name },
+    });
+    if (aiAssist) {
+      this.emitProgress(onProgress, taskId, {
+        stage: 'ai_generating',
+        progress: 45,
+        aiAssist: true,
+      });
+    } else {
+      this.emitProgress(onProgress, taskId, { stage: 'assembling', progress: 50, aiAssist: false });
+    }
     const startedAt = Date.now();
     try {
       const plan = await this.requestPlan({ query: dto.query, startDate, dto, destination });
+      // requestPlan 返回即 Agent 响应已通过校验
+      this.emitProgress(onProgress, taskId, { stage: 'validating', progress: 80 });
+      this.emitProgress(onProgress, taskId, { stage: 'saving', progress: 92 });
       const trip = await this.trips.save(
         this.buildTrip({ userId, dto, startDate, destination, plan }),
       );
       await this.log({ userId, query: dto.query, startedAt, plan, tripId: trip.id });
-      return TripViews.detail({ trip, destination, engine: this.engine });
+      const view = TripViews.detail({ trip, destination, engine: this.engine, viewerId: userId });
+      this.emitProgress(onProgress, taskId, { stage: 'done', progress: 100, aiAssist });
+      return { trip: view, aiAssist };
     } catch (err) {
       await this.quota.refund({ key: quotaKey });
       await this.log({ userId, query: dto.query, startedAt, error: err });
       throw err;
+    }
+  }
+
+  /** 进度回调是旁路：未传回调零开销，回调自身抛错不影响生成主流程 */
+  private emitProgress(
+    onProgress: GenProgressHandler | undefined,
+    taskId: string | undefined,
+    event: Omit<GenProgress, 'taskId'>,
+  ): void {
+    if (!onProgress) {
+      return;
+    }
+    try {
+      if (taskId) {
+        onProgress({ taskId, ...event });
+        return;
+      }
+      onProgress({ ...event });
+    } catch (err) {
+      this.logger.warn(`progress callback failed: ${String(err)}`);
     }
   }
 
@@ -116,10 +173,35 @@ export class TripsService {
     };
   }
 
+  /** 本人可看任意自己的行程；非本人只能看 visibility=public 的公开行程（只读） */
   async detail({ userId, id }: OwnedTrip): Promise<TripView> {
-    const trip = await this.owned({ userId, id });
+    const trip = await this.trips.findOneBy({ id });
+    if (!trip) throw new CodedError({ code: ErrorCode.TRIP_NOT_FOUND });
+    const isOwner = trip.userId === userId;
+    if (!isOwner && String(trip.visibility) !== 'public') {
+      // 与不存在同码，避免枚举他人私有行程
+      throw new CodedError({ code: ErrorCode.TRIP_NOT_FOUND });
+    }
     const destination = await this.destinations.findOneBy({ code: trip.destinationCode });
-    return TripViews.detail({ trip, destination, engine: this.engine });
+    return TripViews.detail({ trip, destination, engine: this.engine, viewerId: userId });
+  }
+
+  /** 本人切换行程公开状态，返回最新详情 */
+  async updateVisibility({
+    userId,
+    id,
+    visibility,
+  }: OwnedTrip & { visibility: 'private' | 'public' }): Promise<TripView> {
+    const trip = await this.owned({ userId, id });
+    if (String(trip.visibility) !== visibility) {
+      await this.trips.update(
+        { id: trip.id, userId },
+        { visibility: visibility as TripVisibility },
+      );
+      trip.visibility = visibility as TripVisibility;
+    }
+    const destination = await this.destinations.findOneBy({ code: trip.destinationCode });
+    return TripViews.detail({ trip, destination, engine: this.engine, viewerId: userId });
   }
 
   async remove({ userId, id }: OwnedTrip): Promise<{ id: string }> {
@@ -239,7 +321,7 @@ export class TripsService {
     return destination;
   }
 
-  private requestPlan({
+  private async requestPlan({
     query,
     startDate,
     dto,
@@ -251,12 +333,14 @@ export class TripsService {
     destination: Destination;
   }): Promise<AgentPlan> {
     const { code, name, keywords, regionGroups, geoRule, rainyMonths } = destination;
+    const aiConfig = await this.aiConfig.resolveForRequest();
     return this.agent.generate({
       request: {
         query,
         startDate,
         prefs: dto.prefs,
         destination: { code, name, keywords, regionGroups, geoRule, rainyMonths },
+        ...(aiConfig ? { aiConfig } : {}),
       },
     });
   }

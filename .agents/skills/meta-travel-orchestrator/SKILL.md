@@ -62,3 +62,4 @@ npm run status                # 四仓 git 状态
 - 只改职责范围内的子仓库，不批量格式化，不顺手重构。
 - 后端是唯一数据源；Agent 无状态；前端不直连数据库。
 - 凭据不入仓；用户端文案走 `i18nText()`，三语键一致；`src/pages.json` 是生成文件。
+- **本地开发不启 Docker**：PostgreSQL(54320) / Redis(63790) 走本机原生服务，不要 `open -a Docker` 或 `docker compose up`；Docker 仅用于部署，且容器/镜像/卷/项目名统一 `meta-travel-xxx`。

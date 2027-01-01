@@ -13,6 +13,8 @@ type _LocationUrl =
   "/subTrip/sort/index" |
   "/subUser/login/index" |
   "/subUser/membership/index" |
+  "/subUser/messages/index" |
+  "/subUser/notify/index" |
   "/subUser/profile/index" |
   "/subCircle/detail/index" |
   "/subCircle/publish/index";

@@ -5,7 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError } from "@/api/apiError";
-import { api } from "@/api/client";
+import { Apis } from "@/api";
 import { DestinationForm } from "@/components/destinationForm/destinationForm";
 import { t, tError } from "@/i18n";
 import type { Destination, DestinationInput } from "@/types/destination";
@@ -19,8 +19,8 @@ export default function EditDestinationPage() {
 
   useEffect(() => {
     let active = true;
-    api.destinations
-      .details({ id: params.id })
+    Apis.destinations
+      .details({ pathParams: { id: params.id } })
       .then((destination) => {
         if (active) {
           setPhase({ kind: "ready", destination });
@@ -42,7 +42,7 @@ export default function EditDestinationPage() {
   }, [params.id]);
 
   async function save({ body }: { body: DestinationInput }) {
-    await api.destinations.update({ id: params.id, body });
+    await Apis.destinations.update({ pathParams: { id: params.id }, data: body });
     toast.success(t("common.saved"));
     router.replace("/destinations");
   }

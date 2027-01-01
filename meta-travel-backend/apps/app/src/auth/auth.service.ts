@@ -4,6 +4,8 @@ import { AccountStatus, CodedError, ErrorCode, Prefs, UserPlan } from '@travel/c
 import {
   AppUser,
   AttemptLimiter,
+  EmailService,
+  EmailVerificationType,
   PasswordService,
   resolveEffectivePlan,
   TokenAudience,
@@ -12,6 +14,7 @@ import {
 import { QueryFailedError, Repository } from 'typeorm';
 import { QuotaService } from '../trips/quota.service';
 import {
+  ForgotPasswordDto,
   LoginDto,
   RegisterDto,
   UpdateEmailDto,
@@ -61,6 +64,7 @@ export class AuthService {
     private readonly passwords: PasswordService,
     private readonly quota: QuotaService,
     private readonly limiter: AttemptLimiter,
+    private readonly email: EmailService,
   ) {}
 
   async register({ dto, ip }: { dto: RegisterDto; ip: string }): Promise<AuthSession> {
@@ -68,6 +72,12 @@ export class AuthService {
     const email = dto.email.trim().toLowerCase();
     if (await this.users.existsBy({ email })) {
       throw new CodedError({ code: ErrorCode.AUTH_EMAIL_EXISTS });
+    }
+    if (await this.email.isVerificationEnabled({ type: EmailVerificationType.register })) {
+      if (!dto.code) {
+        throw new CodedError({ code: ErrorCode.EMAIL_CODE_INVALID_OR_EXPIRED });
+      }
+      await this.email.verifyCode({ email, code: dto.code, type: EmailVerificationType.register });
     }
     const passwordHash = await this.passwords.hash({ plain: dto.password });
     const nickname = dto.nickname?.trim() || email.split('@')[0].slice(0, 32);
@@ -80,6 +90,25 @@ export class AuthService {
       }
       throw err;
     }
+  }
+
+  async forgotPassword({ dto }: { dto: ForgotPasswordDto }): Promise<{ changed: true }> {
+    await this.limiter.hit({ key: `forgot:user:${dto.email}`, limit: 5, windowSeconds: 900 });
+    const user = await this.users.findOneBy({ email: dto.email });
+    if (!user) {
+      throw new CodedError({ code: ErrorCode.EMAIL_CODE_INVALID_OR_EXPIRED });
+    }
+    await this.email.verifyCode({
+      email: dto.email,
+      code: dto.code,
+      type: EmailVerificationType.reset_password,
+    });
+    const passwordHash = await this.passwords.hash({ plain: dto.newPassword });
+    await this.users.manager.transaction(async (manager) => {
+      await manager.update(AppUser, { id: user.id }, { passwordHash });
+      await manager.increment(AppUser, { id: user.id }, 'tokenVersion', 1);
+    });
+    return { changed: true };
   }
 
   async login({ dto, ip }: { dto: LoginDto; ip: string }): Promise<AuthSession> {
@@ -135,6 +164,18 @@ export class AuthService {
       throw new CodedError({ code: ErrorCode.AUTH_CURRENT_PASSWORD_INVALID });
     }
     const email = dto.email;
+    if (email !== user.email) {
+      if (await this.email.isVerificationEnabled({ type: EmailVerificationType.bind_email })) {
+        if (!dto.code) {
+          throw new CodedError({ code: ErrorCode.EMAIL_CODE_INVALID_OR_EXPIRED });
+        }
+        await this.email.verifyCode({
+          email,
+          code: dto.code,
+          type: EmailVerificationType.bind_email,
+        });
+      }
+    }
     if (email !== user.email) {
       const taken = await this.users.findOneBy({ email });
       if (taken && taken.id !== userId) {
@@ -305,7 +346,10 @@ export class AuthService {
   }
 
   private async session({ user }: { user: AppUser }): Promise<AuthSession> {
-    return { token: this.tokens.sign({ id: user.id }), user: await this.toProfile({ user }) };
+    return {
+      token: this.tokens.sign({ id: user.id, tv: user.tokenVersion }),
+      user: await this.toProfile({ user }),
+    };
   }
 
   private prefsOf({ user }: { user: AppUser }): Prefs | null {

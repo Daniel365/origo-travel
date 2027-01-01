@@ -1,77 +1,84 @@
 <script setup lang="ts">
+import type { UploadFile, UploadFileItem, UploadMethod } from '@wot-ui/ui/components/wd-upload/types'
 import type { TripSummary } from '@/api/types'
-import { circleApi, destinationApi, tripApi } from '@/api'
-import { localeManager } from '@/locales'
+import { Apis } from '@/api'
+import { useGlobalToast } from '@/composables/useGlobalToast'
 import { handleApiResults } from '@/utils/pluginMethod/apiUtils'
+import { circleAuditReasonText } from '../auditReason'
 
 definePage({
   name: 'circlePublish',
 })
 
 const router = useRouter()
-const siteConfig = useSiteConfigStore()
-const circleTypes = computed(() => siteConfig.circleTypes)
-const type = ref(circleTypes.value[0]?.code || 'plan')
-function circleTypeLabel(code: string) {
-  return circleTypes.value.find(item => item.code === code)?.label[localeManager.current] || code
-}
+const userStore = useUserStore()
+
 const title = ref('')
 const content = ref('')
 const tripId = ref('')
+const tripPublic = ref(false)
 const destinationCode = ref('')
-const images = ref<string[]>([])
+const fileList = ref<UploadFile[]>([])
 const trips = ref<TripSummary[]>([])
 const destinations = ref<{ code: string, name: string }[]>([])
-const uploading = ref(false)
 const submitting = ref(false)
+const tripPickerVisible = ref(false)
+const destPickerVisible = ref(false)
+
+const MAX_TOPICS = 10
+
+/** 正文里的 #话题 语法：中英文、数字、下划线、连字符，1–24 位 */
+const topics = computed<string[]>(() => {
+  const result: string[] = []
+  const text = content.value
+  const pattern = /#([\w\u4E00-\u9FA5-]{1,24})/g
+  let match = pattern.exec(text)
+  while (match && result.length < MAX_TOPICS) {
+    const topic = match[1]
+    if (topic && !result.includes(topic)) {
+      result.push(topic)
+    }
+    match = pattern.exec(text)
+  }
+  return result
+})
+
+const uploading = computed(() => fileList.value.some(item => item.status === 'pending' || item.status === 'loading'))
+
+const images = computed<string[]>(() => fileList.value
+  .filter(item => item.status === 'success')
+  .map(item => (item.response as { url?: string } | undefined)?.url || '')
+  .filter(Boolean))
+
+const tripOptions = computed(() => trips.value.map(trip => ({ value: trip.id, label: trip.title })))
+const tripLabel = computed(() => trips.value.find(trip => trip.id === tripId.value)?.title || '')
+const destinationOptions = computed(() => destinations.value.map(item => ({ value: item.code, label: item.name })))
+const destinationLabel = computed(() => destinations.value.find(item => item.code === destinationCode.value)?.name || '')
+
+watch(tripId, (id) => {
+  const trip = trips.value.find(item => item.id === id)
+  // 行程目的地必须在可选目的地列表里才回填，否则选择器会出现「无文案但有值」
+  if (trip?.destinationCode && destinations.value.some(item => item.code === trip.destinationCode)) {
+    destinationCode.value = trip.destinationCode
+  }
+})
 
 onShow(async () => {
   await Promise.all([
+    userStore.isLoggedIn
+      ? handleApiResults({
+          api: () => Apis.trips.list({ params: { page: 1, pageSize: 50 }, meta: { silent: true } }),
+          showErrorToast: false,
+          onSuccess: res => (trips.value = res.data?.list ?? []),
+        })
+      : Promise.resolve(),
     handleApiResults({
-      api: () => tripApi.list(1, 50),
-      showErrorToast: false,
-      onSuccess: res => (trips.value = res.data?.list ?? []),
-    }),
-    handleApiResults({
-      api: () => destinationApi.list(),
+      api: () => Apis.destinations.list({ params: {}, meta: { silent: true } }),
       showErrorToast: false,
       onSuccess: res => (destinations.value = res.data ?? []),
     }),
   ])
 })
-
-function onTripPick(e: { detail: { value: string | number } }) {
-  const trip = trips.value[Number(e.detail.value)]
-  tripId.value = trip?.id || ''
-  destinationCode.value = trip?.destinationCode || ''
-}
-
-function onDestinationPick(e: { detail: { value: string | number } }) {
-  destinationCode.value = destinations.value[Number(e.detail.value)]?.code || ''
-}
-
-async function choosePhotos() {
-  if (uploading.value || images.value.length >= 9)
-    return
-  try {
-    const picked = await uni.chooseImage({ count: 9 - images.value.length, sizeType: ['compressed'] })
-    const paths = Array.isArray(picked.tempFilePaths) ? picked.tempFilePaths : []
-    uploading.value = true
-    for (const filePath of paths) {
-      if (images.value.length >= 9)
-        break
-      const dataUrl = await readAsDataUrl(filePath)
-      const result = await circleApi.upload(dataUrl)
-      images.value.push(result.url)
-    }
-  }
-  catch {
-    uni.showToast({ title: i18nText('circles.uploadFailed'), icon: 'none' })
-  }
-  finally {
-    uploading.value = false
-  }
-}
 
 function readAsDataUrl(filePath: string): Promise<string> {
   // #ifdef H5
@@ -97,31 +104,67 @@ function readAsDataUrl(filePath: string): Promise<string> {
   // #endif
 }
 
+/** wd-upload 自定义上传：先把本地图片读成 dataUrl，再走既有上传接口 */
+const uploadPhoto: UploadMethod = async (file, formData, options) => {
+  try {
+    const dataUrl = await readAsDataUrl(file.url)
+    const result = await Apis.circleUpload.upload({ data: { dataUrl } })
+    options.onSuccess({ statusCode: 200, data: result } as unknown as UniApp.UploadFileSuccessCallbackResult, file as UploadFileItem, formData)
+  }
+  catch (error) {
+    options.onError({ errMsg: (error as Error)?.message || 'upload failed' } as UniApp.GeneralCallbackResult, file as UploadFileItem, formData)
+  }
+}
+
+function onUploadFail() {
+  useGlobalToast().show(i18nText('circles.uploadFailed'))
+}
+
+function onUploadOversize() {
+  useGlobalToast().show(i18nText('circles.uploadOversize'))
+}
+
 async function submit() {
   const text = content.value.trim()
   if (!text) {
-    uni.showToast({ title: i18nText('circles.contentRequired'), icon: 'none' })
+    useGlobalToast().show(i18nText('circles.contentRequired'))
+    return
+  }
+  if (uploading.value) {
+    useGlobalToast().show(i18nText('circles.uploadingPhotos'))
     return
   }
   if (submitting.value)
     return
   submitting.value = true
   await handleApiResults({
-    api: () => circleApi.createPost({
-      type: type.value,
-      title: title.value.trim() || undefined,
-      content: text,
-      images: images.value,
-      destinationCode: destinationCode.value || undefined,
-      tripId: tripId.value || undefined,
+    api: () => Apis.circle.createPost({
+      data: {
+        title: title.value.trim() || undefined,
+        content: text,
+        images: images.value,
+        tags: topics.value,
+        destinationCode: destinationCode.value || undefined,
+        tripId: tripId.value || undefined,
+        tripPublic: tripId.value ? tripPublic.value : undefined,
+      },
     }),
-    successMessage: i18nText('circles.published'),
-    showLoading: (val: boolean) => (submitting.value = val),
-    onSuccess: (res) => {
-      if (res.success)
-        router.pushTab({ name: 'circles' })
+    onSuccess: (result) => {
+      const post = result.data
+      if (post?.status === 'rejected') {
+        // 机器拒绝：保留表单内容，用户可修改后重新提交
+        useGlobalToast().error(i18nText('circles.auditRejected', { reason: circleAuditReasonText(post.auditReason) }))
+        return
+      }
+      if (post?.status === 'pending')
+        useGlobalToast().info(i18nText('circles.auditPending'))
+      else
+        useGlobalToast().success(i18nText('circles.published'))
+      fileList.value = []
+      void router.pushTab({ name: 'circles' })
     },
   })
+  submitting.value = false
 }
 </script>
 
@@ -144,80 +187,149 @@ async function submit() {
           {{ i18nText('circles.publishSubtitle') }}
         </text>
 
-        <view class="publish__types">
-          <view
-            v-for="option in circleTypes"
-            :key="option.code"
-            class="publish__type"
-            :class="{ 'publish__type--active': type === option.code }"
-            @click="type = option.code"
-          >
-            {{ circleTypeLabel(option.code) }}
+        <view class="publish__field">
+          <text class="publish__label">
+            {{ i18nText('circles.titleLabel') }}
+          </text>
+          <wd-input
+            v-model="title"
+            no-border
+            clearable
+            show-word-limit
+            :maxlength="80"
+            :placeholder="i18nText('circles.titlePlaceholder')"
+            custom-class="publish__input"
+          />
+        </view>
+
+        <view class="publish__field">
+          <text class="publish__label">
+            {{ i18nText('circles.contentLabel') }}
+          </text>
+          <wd-textarea
+            v-model="content"
+            no-border
+            clearable
+            auto-height
+            show-word-limit
+            :maxlength="2000"
+            :placeholder="i18nText('circles.contentPlaceholder')"
+            custom-class="publish__textarea"
+          />
+        </view>
+
+        <view class="publish__topics">
+          <text class="publish__topic-hint">
+            {{ i18nText('circles.topicHint') }}
+          </text>
+          <view v-if="topics.length" class="publish__topic-list">
+            <wd-tag
+              v-for="topic in topics"
+              :key="topic"
+              round
+              variant="light"
+              size="small"
+            >
+              #{{ topic }}
+            </wd-tag>
           </view>
         </view>
 
-        <input
-          v-model="title"
-          class="publish__input"
-          :placeholder="i18nText('circles.titlePlaceholder')"
-          :maxlength="80"
-        >
-        <textarea
-          v-model="content"
-          class="publish__textarea"
-          :placeholder="i18nText('circles.contentPlaceholder')"
-          :maxlength="2000"
-          :auto-height="true"
-        />
-
         <view v-if="trips.length" class="publish__picker">
-          <text class="publish__label">
-            {{ i18nText('circles.selectTrip') }}
-          </text>
-          <picker :range="trips.map(t => t.title)" @change="onTripPick">
-            <view class="publish__picker-value">
-              <text>{{ trips.find(t => t.id === tripId)?.title || i18nText('circles.noTrip') }}</text>
-              <wd-icon name="arrow-down" size="14px" />
+          <view class="publish__picker-head">
+            <text class="publish__label">
+              {{ i18nText('circles.selectTrip') }}
+            </text>
+            <text v-if="tripId" class="publish__clear" @click="tripId = ''">
+              {{ i18nText('circles.clear') }}
+            </text>
+          </view>
+          <wd-cell
+            :value="tripLabel || i18nText('circles.tripOptional')"
+            is-link
+            value-align="right"
+            custom-class="publish__cell"
+            @click="tripPickerVisible = true"
+          />
+          <wd-select-picker
+            v-model="tripId"
+            v-model:visible="tripPickerVisible"
+            type="radio"
+            :title="i18nText('circles.selectTrip')"
+            :columns="tripOptions"
+            value-key="value"
+            label-key="label"
+          />
+          <view v-if="tripId" class="publish__toggle">
+            <view class="publish__toggle-texts">
+              <text class="publish__label">
+                {{ i18nText('circles.tripPublicLabel') }}
+              </text>
+              <text class="publish__toggle-hint">
+                {{ i18nText('circles.tripPublicHint') }}
+              </text>
             </view>
-          </picker>
+            <wd-switch v-model="tripPublic" size="20px" />
+          </view>
         </view>
 
         <view v-if="destinations.length" class="publish__picker">
-          <text class="publish__label">
-            {{ i18nText('circles.selectDestination') }}
-          </text>
-          <picker :range="destinations.map(d => d.name)" @change="onDestinationPick">
-            <view class="publish__picker-value">
-              <text>{{ destinations.find(d => d.code === destinationCode)?.name || i18nText('circles.selectDestination') }}</text>
-              <wd-icon name="arrow-down" size="14px" />
-            </view>
-          </picker>
+          <view class="publish__picker-head">
+            <text class="publish__label">
+              {{ i18nText('circles.selectDestination') }}
+            </text>
+            <text v-if="destinationCode" class="publish__clear" @click="destinationCode = ''">
+              {{ i18nText('circles.clear') }}
+            </text>
+          </view>
+          <wd-cell
+            :value="destinationLabel || i18nText('circles.destinationOptional')"
+            is-link
+            value-align="right"
+            custom-class="publish__cell"
+            @click="destPickerVisible = true"
+          />
+          <wd-select-picker
+            v-model="destinationCode"
+            v-model:visible="destPickerVisible"
+            type="radio"
+            :title="i18nText('circles.selectDestination')"
+            :columns="destinationOptions"
+            value-key="value"
+            label-key="label"
+          />
         </view>
 
         <view class="publish__picker">
-          <text class="publish__label">
-            {{ i18nText('circles.photos') }} · {{ i18nText('circles.photoLimit') }}
-          </text>
-          <view class="publish__photos">
-            <image
-              v-for="(image, index) in images"
-              :key="index"
-              :src="image"
-              mode="aspectFill"
-              class="publish__photo"
-            />
-            <view v-if="images.length < 9" class="publish__photo publish__photo--add" @click="choosePhotos">
-              <wd-icon :name="uploading ? 'loading' : 'camera'" size="20px" />
-            </view>
+          <view class="publish__picker-head">
+            <text class="publish__label">
+              {{ i18nText('circles.photos') }} · {{ i18nText('circles.photoLimit') }}
+            </text>
           </view>
+          <wd-upload
+            v-model:file-list="fileList"
+            accept="image"
+            :limit="9"
+            multiple
+            :max-size="10 * 1024 * 1024"
+            :upload-method="uploadPhoto"
+            custom-class="publish__upload"
+            @fail="onUploadFail"
+            @oversize="onUploadOversize"
+          />
         </view>
 
-        <view
-          class="publish__submit"
-          :class="{ 'publish__submit--disabled': submitting }"
-          @click="submit"
-        >
-          {{ i18nText('circles.publish') }}
+        <view class="publish__submit">
+          <nc-button
+            variant="primary"
+            size="large"
+            block
+            :loading="submitting"
+            :disabled="!content.trim() || uploading || submitting"
+            @click="submit"
+          >
+            {{ submitting ? i18nText('circles.publishing') : i18nText('circles.publish') }}
+          </nc-button>
         </view>
       </view>
     </view>
@@ -245,62 +357,66 @@ async function submit() {
     color: var(--nc-ink);
   }
   &__sub { display: block; margin-top: 4px; font-size: 12px; color: var(--nc-fog); }
-  &__types { display: flex; gap: 8px; margin: 18px 0 14px; }
-  &__type {
-    padding: 8px 14px;
-    font-size: 12.5px;
-    color: var(--nc-ink);
-    background: var(--nc-mist);
-    border: 1px solid transparent;
-    border-radius: 999px;
-  }
-  &__type--active { color: #fff; background: var(--nc-ink); }
-  &__input, &__textarea {
-    width: 100%;
-    padding: 12px;
-    font-size: 13.5px;
-    color: var(--nc-ink);
+  &__field { margin-top: 16px; }
+  &__label { display: block; margin-bottom: 6px; font-size: 11.5px; font-weight: 600; color: var(--nc-fog); }
+  &__input {
+    --wot-input-padding: 0 14px;
+    --wot-input-bg: var(--nc-mist);
+    --wot-input-inner-height: 44px;
+    --wot-input-inner-font-size: 13.5px;
+    --wot-input-inner-color: var(--nc-ink);
+    --wot-input-inner-placeholder-color: var(--nc-fog);
+    --wot-input-icon-color: var(--nc-fog);
+    --wot-input-count-color: var(--nc-fog);
     background: var(--nc-mist);
     border-radius: 8px;
   }
-  &__textarea { min-height: 108px; margin-top: 10px; line-height: 1.65; }
+  &__textarea {
+    --wot-textarea-padding: 12px 14px;
+    --wot-textarea-bg: var(--nc-mist);
+    --wot-textarea-inner-min-height: 108px;
+    --wot-textarea-inner-font-size: 13.5px;
+    --wot-textarea-inner-line-height: 1.65;
+    --wot-textarea-inner-color: var(--nc-ink);
+    --wot-textarea-inner-placeholder-color: var(--nc-fog);
+    --wot-textarea-icon-color: var(--nc-fog);
+    --wot-textarea-count-color: var(--nc-fog);
+    background: var(--nc-mist);
+    border-radius: 8px;
+  }
+  &__topics { margin-top: 14px; }
+  &__topic-hint { display: block; font-size: 11.5px; line-height: 1.5; color: var(--nc-fog); }
+  &__topic-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
   &__picker { margin-top: 16px; }
-  &__label { display: block; margin-bottom: 6px; font-size: 11.5px; font-weight: 600; color: var(--nc-fog); }
-  &__picker-value {
+  &__picker-head { display: flex; align-items: center; justify-content: space-between; }
+  &__clear { padding: 2px 4px; font-size: 11.5px; color: var(--nc-fog); }
+  &__cell {
+    --wot-cell-bg: var(--nc-mist);
+    --wot-cell-title-color: var(--nc-fog);
+    --wot-cell-value-color: var(--nc-ink);
+    --wot-cell-arrow-color: var(--nc-fog);
+    --wot-cell-value-font-size: 12.5px;
+    --wot-cell-value-line-height: 1.4;
+    border-radius: 8px;
+  }
+  &__upload {
+    --wot-upload-size: 76px;
+    --wot-upload-evoke-bg: var(--nc-mist);
+    --wot-upload-evoke-color: var(--nc-fog);
+    --wot-upload-border-color: var(--nc-line);
+  }
+  &__submit { margin-top: 22px; }
+
+  &__toggle {
     display: flex;
-    gap: 8px;
     align-items: center;
     justify-content: space-between;
-    padding: 10px 12px;
-    font-size: 12.5px;
-    color: var(--nc-ink);
-    background: var(--nc-mist);
-    border-radius: 8px;
+    gap: 12px;
+    padding: 12px 0 2px;
   }
-  &__photos { display: flex; flex-wrap: wrap; gap: 8px; }
-  &__photo {
-    width: 76px;
-    height: 76px;
-    border-radius: 8px;
-  }
-  &__photo--add {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: var(--nc-fog);
-    background: var(--nc-mist);
-    border: 1px dashed var(--nc-line);
-  }
-  &__submit {
-    margin-top: 22px;
-    padding: 13px;
-    font-size: 14px;
-    font-weight: 600;
-    color: #fff;
-    text-align: center;
-    background: var(--nc-ink);
-    border-radius: 999px;
-  }
-  &__submit--disabled { opacity: 0.5; }
+
+  &__toggle-texts { display: flex; flex-direction: column; gap: 3px; }
+
+  &__toggle-hint { font-size: 12px; line-height: 1.5; color: var(--nc-ink-3); }
 }
 </style>

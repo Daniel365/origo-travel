@@ -111,6 +111,19 @@
           "name": "membership"
         },
         {
+          "path": "messages/index",
+          "type": "page",
+          "name": "messages",
+          "style": {
+            "enablePullDownRefresh": true
+          }
+        },
+        {
+          "path": "notify/index",
+          "type": "page",
+          "name": "notifySettings"
+        },
+        {
           "path": "profile/index",
           "type": "page",
           "name": "profile"

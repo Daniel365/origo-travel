@@ -13,6 +13,7 @@ export interface AuthPrincipal {
   id: string;
   aud: TokenAudience;
   role?: string;
+  tv?: number;
 }
 
 export interface AuthedRequest extends FastifyRequest {
@@ -48,6 +49,7 @@ interface TokenClaims {
   sub: string;
   aud: string;
   role?: string;
+  tv?: number;
 }
 
 /** Signs/verifies JWTs for one audience; secrets differ per audience and `aud` is enforced. */
@@ -71,10 +73,13 @@ export class TokenService {
     return Number(match[1]) * units[match[2]];
   }
 
-  sign({ id, role }: { id: string; role?: string }): string {
+  sign({ id, role, tv }: { id: string; role?: string; tv?: number }): string {
     const claims: TokenClaims = { sub: id, aud: this.audience };
     if (role) {
       claims.role = role;
+    }
+    if (tv !== undefined) {
+      claims.tv = tv;
     }
     return this.jwt.sign(claims, { secret: this.secret(), expiresIn: this.expiresSeconds() });
   }
@@ -92,7 +97,7 @@ export class TokenService {
       }
       throw new CodedError({ code: ErrorCode.COMMON_UNAUTHORIZED });
     }
-    return { id: claims.sub, aud: this.audience, role: claims.role };
+    return { id: claims.sub, aud: this.audience, role: claims.role, tv: claims.tv };
   }
 }
 
@@ -127,11 +132,23 @@ export abstract class BaseJwtGuard implements CanActivate {
       context.getHandler(),
       context.getClass(),
     ]);
-    if (isPublic) {
-      return true;
-    }
     const request = context.switchToHttp().getRequest<AuthedRequest>();
     const token = this.extract({ request });
+    if (isPublic) {
+      // @Public() endpoints may still want the caller identity (e.g. bind_email send-code);
+      // accept a valid token of this audience best-effort without rejecting anonymous callers.
+      if (token) {
+        try {
+          const principal = this.tokens().verify({ token });
+          if (this.authorize({ principal })) {
+            request.principal = principal;
+          }
+        } catch {
+          // Ignore invalid/expired tokens on public endpoints.
+        }
+      }
+      return true;
+    }
     if (!token) {
       throw new CodedError({ code: ErrorCode.COMMON_UNAUTHORIZED });
     }

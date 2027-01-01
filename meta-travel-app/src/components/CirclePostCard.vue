@@ -17,12 +17,16 @@ const emit = defineEmits<{
   comment: [id: string]
   remove: [post: CirclePost]
   trip: [tripId: string]
+  topic: [tag: string]
 }>()
 const userStore = useUserStore()
 const siteConfig = useSiteConfigStore()
+const isGuest = computed(() => !userStore.isLoggedIn)
+const canOpenTrip = computed(() => !isGuest.value && Boolean(props.post.tripId) && (props.post.tripPublic || props.post.mine))
+const tripLockLabel = computed(() => isGuest.value ? i18nText('circles.tripLoginRequired') : i18nText('circles.tripPrivate'))
 const typeLabel = computed(() => {
   const option = siteConfig.circleTypes.find(item => item.code === props.post.type)
-  return option?.label[localeManager.current] || props.post.type
+  return option ? option.label[localeManager.current] || option.code : ''
 })
 // 图片统一走 assetUrl 补全绝对地址
 </script>
@@ -44,11 +48,11 @@ export default {
           {{ post.author?.nickname || i18nText('mine.profileFallback') }}
         </text>
         <text class="cp-card__meta">
-          {{ typeLabel }} · {{ post.createdAt.slice(0, 10) }}
+          {{ typeLabel ? `${typeLabel} · ` : '' }}{{ post.createdAt.slice(0, 10) }}
         </text>
       </view>
       <view
-        v-if="post.authorId === userStore?.profile?.id"
+        v-if="post.mine || post.userId === userStore?.profile?.id"
         class="cp-card__delete"
         @click.stop="emit('remove', post)"
       >
@@ -63,6 +67,19 @@ export default {
       {{ post.content }}
     </text>
 
+    <view v-if="post.tags?.length" class="cp-card__topics">
+      <wd-tag
+        v-for="tag in post.tags"
+        :key="tag"
+        round
+        variant="light"
+        size="small"
+        @click.stop="emit('topic', tag.replace(/^#/, ''))"
+      >
+        #{{ tag.replace(/^#/, '') }}
+      </wd-tag>
+    </view>
+
     <view v-if="post.images.length" class="cp-card__images" :class="{ 'cp-card__images--single': post.images.length === 1 }">
       <image
         v-for="(image, index) in post.images.slice(0, props.maxImages ?? 3)"
@@ -74,7 +91,12 @@ export default {
       />
     </view>
 
-    <view v-if="post.planSnapshot" class="cp-card__plan" @click.stop="post.tripId && emit('trip', post.tripId)">
+    <view
+      v-if="post.planSnapshot"
+      class="cp-card__plan"
+      :class="{ 'cp-card__plan--locked': post.tripId && !canOpenTrip }"
+      @click.stop="canOpenTrip ? emit('trip', post.tripId!) : emit('open', post.id)"
+    >
       <view class="cp-card__plan-body">
         <text class="cp-card__plan-label">
           {{ i18nText('circles.fromTrip') }}
@@ -84,9 +106,13 @@ export default {
         </text>
         <text class="cp-card__plan-meta">
           {{ post.planSnapshot.destinationCode }} · {{ i18nText('content.days', { n: post.planSnapshot.days }) }}
+          <template v-if="post.tripId && !canOpenTrip">
+            · {{ tripLockLabel }}
+          </template>
         </text>
       </view>
-      <wd-icon name="arrow-right" size="16px" />
+      <wd-icon v-if="canOpenTrip" name="arrow-right" size="16px" />
+      <wd-icon v-else name="lock-on" size="15px" />
     </view>
 
     <view v-if="showActions" class="cp-card__actions">
@@ -150,9 +176,12 @@ export default {
     color: var(--nc-ink);
     white-space: pre-wrap;
   }
+  &__topics { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
   &__images { display: flex; gap: 6px; margin-top: 10px; }
   &__images--single .cp-card__img { flex: 0 0 100%; width: 100%; height: 190px; }
   &__img { flex: 1; width: 33%; height: 96px; border-radius: 8px; }
+  &__plan--locked { opacity: 0.62; }
+
   &__plan {
     display: flex;
     gap: 10px;

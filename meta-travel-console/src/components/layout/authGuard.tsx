@@ -3,13 +3,14 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
-import { api } from "@/api/client";
+import { Apis } from "@/api";
 import { ApiError } from "@/api/apiError";
 import { authEvents } from "@/api/authEvents";
 import { t } from "@/i18n";
 import type { AdminProfile } from "@/types/console";
 
 const AuthContext = createContext<AdminProfile | null>(null);
+const AuthActionsContext = createContext<((next: AdminProfile) => void) | null>(null);
 
 type Phase = "checking" | "authed" | "failed";
 
@@ -24,7 +25,7 @@ export function AuthGuard({ children }: { children: ReactNode }) {
       router.replace(`/login?next=${next}`);
     }
     const unsubscribe = authEvents.subscribe({ listener: toLogin });
-    api.auth
+    Apis.consoleAuth
       .me()
       .then((me) => {
         setProfile(me);
@@ -58,7 +59,11 @@ export function AuthGuard({ children }: { children: ReactNode }) {
       </div>
     );
   }
-  return <AuthContext.Provider value={profile}>{children}</AuthContext.Provider>;
+  return (
+    <AuthContext.Provider value={profile}>
+      <AuthActionsContext.Provider value={setProfile}>{children}</AuthActionsContext.Provider>
+    </AuthContext.Provider>
+  );
 }
 
 export function useProfile(): AdminProfile {
@@ -67,4 +72,12 @@ export function useProfile(): AdminProfile {
     throw new Error("useProfile must be used inside AuthGuard");
   }
   return profile;
+}
+
+export function useProfileActions(): (next: AdminProfile) => void {
+  const actions = useContext(AuthActionsContext);
+  if (!actions) {
+    throw new Error("useProfileActions must be used inside AuthGuard");
+  }
+  return actions;
 }

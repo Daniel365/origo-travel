@@ -8,6 +8,7 @@ import {
   IsDefined,
   IsEnum,
   IsISO8601,
+  IsIn,
   IsObject,
   IsOptional,
   IsString,
@@ -34,6 +35,11 @@ export class PrefsDto {
   interests?: string[];
 }
 
+export class UpdateVisibilityDto {
+  @IsIn(['private', 'public'])
+  visibility: 'private' | 'public';
+}
+
 export class GenerateDto {
   @IsString()
   @Length(1, 200)
@@ -48,6 +54,14 @@ export class GenerateDto {
   @ValidateNested()
   @Type(() => PrefsDto)
   prefs: PrefsDto;
+}
+
+/** 流式生成：在 GenerateDto 基础上允许客户端指定 taskId（uuid 或 ≤64 位 [A-Za-z0-9_-]） */
+export class GenerateStreamDto extends GenerateDto {
+  @IsOptional()
+  @IsString()
+  @Matches(/^[A-Za-z0-9_-]{1,64}$/)
+  taskId?: string;
 }
 
 export class DayOrderingDto {

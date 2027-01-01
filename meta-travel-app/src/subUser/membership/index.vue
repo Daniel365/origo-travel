@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { MembershipBenefitPersonalView, MembershipOverview, MembershipPlanView } from '@/api/types'
-import { membershipApi } from '@/api'
+import { Apis } from '@/api'
 import { useSiteConfigStore } from '@/store/siteConfigStore'
 
 definePage({ name: 'membership' })
@@ -98,8 +98,8 @@ async function load() {
   try {
     // 方案目录失败不挡住「我的会员」；保留上次目录或为空
     const [me, catalog] = await Promise.all([
-      membershipApi.details(),
-      membershipApi.list().catch(() => null),
+      Apis.membership.details(),
+      Apis.membership.list({ params: {}, meta: { silent: true } }).catch(() => null),
     ])
     applyOverview(me)
     if (catalog) {
@@ -147,7 +147,7 @@ async function saveBenefits() {
   }
   saving.value = true
   try {
-    const updated = await membershipApi.saveBenefits([...selected.value])
+    const updated = await Apis.membership.saveBenefits({ data: { codes: [...selected.value] } })
     applyOverview(updated)
     toast.success(i18nText('membership.saved'))
     // 会员档案里的展示信息（方案标签等）同步刷新；失败不影响当前页

@@ -26,7 +26,7 @@ description: 沅弈游 MetaTravel 后端接口命名规范（参考 shen-quan）
 1. **后缀即动作**：动作名放在路由末尾，路径用 kebab-case 资源名，例如 `GET /api/v1/console/routes/list`、`POST /api/v1/console/routes/create`、`PUT /api/v1/console/routes/update/:id`。不在 controller 前缀里塞动词（禁止 `@Controller('get-routes')`）。
 2. **语义唯一**：上述五个语义已经被覆盖时，不得再造同义后缀（`get` / `info` / `fetch` / `remove` / `add` / `save` 混用）。一个资源只允许一套动作词。
 3. **跨端同词**：同一资源在 `apps/app` 与 `apps/console` 共用同一动作后缀；差异只体现在鉴权、字段可见性和附加审核动作，不另起一套动词。
-4. **前端 API 对齐**：`meta-travel-app/src/api/index.ts` 与 `meta-travel-console/src/api/endpoints.ts` 中，新增方法名使用 `list / details / create / update / delete`，与后端后缀一一对应；禁止同一 resource 里 `list` 与 `getXxx`、`remove` 混用。
+4. **前端 API 对齐**：前端 API 客户端由后端 Swagger 经 `alova gen` 生成（`meta-travel-app/src/api/apiDefinitions.ts`、`meta-travel-console/src/api/apiDefinitions.ts`，生成物禁止手改），新增方法名使用 `list / details / create / update / delete`，与后端后缀一一对应；禁止同一 resource 里 `list` 与 `getXxx`、`remove` 混用。
 5. **领域动作另起具名后缀**：点赞、收藏、发布、审核、上传等不属于 CRUD 五动作的行为，用「资源 + 动宾」kebab-case 后缀，例如 `/circle/posts/:id/like`、`/circle/admin/posts/:id/status`、`/circle/uploads`。这类动作不套五动作名，但命名仍须动宾清晰、幂等语义写明。
 
 ## 2. 建议层（SHOULD，不强制）

@@ -1,7 +1,7 @@
 {
-  "name": "travel-companion-agent",
+  "name": "meta-travel-agent",
   "version": "0.1.0",
-  "description": "Travel Companion agent - FastAPI plan generation service",
+  "description": "MetaTravel agent - FastAPI plan generation service",
   "private": true,
   "scripts": {
     "dev": "node scripts/runPy.mjs --env ENVIRONMENT=development -m watchfiles \"node scripts/runPy.mjs -m app.main\" app --sigint-timeout 3 --sigkill-timeout 3",
@@ -10,7 +10,7 @@
     "install": "node scripts/runPy.mjs -m pip install -r requirements.txt",
     "venv": "/Users/daniel/.workbuddy/binaries/python/versions/3.13.12/bin/python3 -m venv venv || python3 -m venv venv",
     "test": "node scripts/runPy.mjs --env ENVIRONMENT=test -m unittest discover -s tests -t .",
-    "docker:build": "docker build -t travel-companion-agent .",
+    "docker:build": "docker build -t meta-travel-agent .",
     "docker:up": "docker compose up -d",
     "docker:down": "docker compose down"
   },

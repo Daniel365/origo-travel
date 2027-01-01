@@ -1,6 +1,6 @@
 # 存量接口与规范后缀对照
 
-2026-12-31 已按本表完成渐进收敛：后端所有 CRUD 资源新增规范五动作路由（与旧 RESTful 路由双路由共存），`meta-travel-console/src/api/endpoints.ts` 与 `meta-travel-app/src/api/index.ts` 已全部切到规范路由；旧路由保留兼容外部/历史调用。
+2026-12-31 已按本表完成渐进收敛：后端所有 CRUD 资源新增规范五动作路由（与旧 RESTful 路由双路由共存），两端前端经 `alova gen` 生成的 `meta-travel-console/src/api/apiDefinitions.ts` 与 `meta-travel-app/src/api/apiDefinitions.ts` 已全部切到规范路由；旧路由保留兼容外部/历史调用。
 
 ## console 端（`/api/v1/console`）
 

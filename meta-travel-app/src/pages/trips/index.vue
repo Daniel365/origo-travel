@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { TripSummary } from '@/api/types'
-import { tripApi } from '@/api'
+import { Apis } from '@/api'
 import { useSiteConfigStore } from '@/store/siteConfigStore'
 
 definePage({
@@ -46,7 +46,7 @@ async function load(reset: boolean) {
   failed.value = false
   const next = reset ? 1 : page.value + 1
   try {
-    const result = await tripApi.list(next)
+    const result = await Apis.trips.list({ params: { page: next } })
     list.value = reset ? result.list : [...list.value, ...result.list]
     total.value = result.pageInfo.total
     page.value = next
@@ -83,7 +83,7 @@ function remove(trip: TripSummary) {
     msg: i18nText('trips.deleteConfirm', { title: trip.title }),
     success: async () => {
       try {
-        await tripApi.delete(trip.id)
+        await Apis.trips.delete({ pathParams: { id: trip.id } })
         list.value = list.value.filter(item => item.id !== trip.id)
         total.value -= 1
         toast.success(i18nText('trips.deleted'))

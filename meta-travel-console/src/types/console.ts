@@ -1,10 +1,14 @@
-import type { AccountStatus, ConsoleRole, GenerationStatus, UserPlan } from "./enums";
+import type {
+  ConsoleAuthUserResponseDto,
+  SystemConfigViewResponseDto,
+  ConsoleGenerationLogResponseDto,
+  ConsoleTripReportResponseDto,
+  ConsoleUserViewResponseDto,
+  SystemUserViewResponseDto,
+} from "@/api/globals";
+import type { AccountStatus, ConsoleRole } from "./enums";
 
-export interface AdminProfile {
-  id: string;
-  username: string;
-  role: ConsoleRole;
-}
+export type AdminProfile = ConsoleAuthUserResponseDto;
 
 export interface LoginInput {
   username: string;
@@ -19,31 +23,27 @@ export interface DashboardStats {
   destinations: number;
 }
 
-export interface ConsoleUser {
-  id: string;
-  email: string;
-  nickname: string;
-  plan: UserPlan;
-  planCode: string | null;
-  effectivePlan: UserPlan;
-  memberUntil: string | null;
-  status: AccountStatus;
-  createdAt: string;
+export type ConsoleUser = ConsoleUserViewResponseDto;
+export type SystemUser = SystemUserViewResponseDto;
+export type SystemConfig = SystemConfigViewResponseDto;
+
+export interface SystemConfigInput {
+  key: string;
+  name?: string;
+  description?: string;
+  type: "string" | "number" | "boolean" | "json";
+  value: string;
+  status?: number;
+  extra?: Record<string, unknown>;
 }
 
-export interface SystemUser {
-  id: string;
-  username: string;
-  role: ConsoleRole;
-  status: AccountStatus;
-  createdAt: string;
-  updatedAt: string;
-}
+export type SystemConfigUpdate = Partial<Omit<SystemConfigInput, "key">>;
 
 export interface SystemUserInput {
   username: string;
   password: string;
   role: ConsoleRole;
+  email?: string;
 }
 
 export type SystemUserUpdate = Partial<SystemUserInput> & { status?: AccountStatus };
@@ -115,15 +115,5 @@ export interface ConsoleTrip {
   userEmail: string;
 }
 
-export interface GenerationLog {
-  id: string;
-  userId: string;
-  tripId: string | null;
-  query: string;
-  provider: string;
-  model: string;
-  status: GenerationStatus;
-  durationMs: number;
-  errorCode: string | null;
-  createdAt: string;
-}
+export type ConsoleTripReport = ConsoleTripReportResponseDto;
+export type GenerationLog = ConsoleGenerationLogResponseDto;

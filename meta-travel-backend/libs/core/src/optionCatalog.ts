@@ -16,15 +16,45 @@ export type PreferenceOption = OptionItem;
 export type CircleTypeOption = OptionItem;
 
 export const DEFAULT_PREFERENCE_OPTIONS: PreferenceOption[] = [
-  { code: 'beach', label: { 'zh-Hans': '海边', 'zh-Hant': '海邊', en: 'Beach' }, enabled: true, sortOrder: 1 },
-  { code: 'nightMarket', label: { 'zh-Hans': '夜市', 'zh-Hant': '夜市', en: 'Night market' }, enabled: true, sortOrder: 2 },
-  { code: 'temple', label: { 'zh-Hans': '寺庙', 'zh-Hant': '寺廟', en: 'Temples' }, enabled: true, sortOrder: 3 },
-  { code: 'foodStreet', label: { 'zh-Hans': '美食街', 'zh-Hant': '美食街', en: 'Food street' }, enabled: true, sortOrder: 4 },
+  {
+    code: 'beach',
+    label: { 'zh-Hans': '海边', 'zh-Hant': '海邊', en: 'Beach' },
+    enabled: true,
+    sortOrder: 1,
+  },
+  {
+    code: 'nightMarket',
+    label: { 'zh-Hans': '夜市', 'zh-Hant': '夜市', en: 'Night market' },
+    enabled: true,
+    sortOrder: 2,
+  },
+  {
+    code: 'temple',
+    label: { 'zh-Hans': '寺庙', 'zh-Hant': '寺廟', en: 'Temples' },
+    enabled: true,
+    sortOrder: 3,
+  },
+  {
+    code: 'foodStreet',
+    label: { 'zh-Hans': '美食街', 'zh-Hant': '美食街', en: 'Food street' },
+    enabled: true,
+    sortOrder: 4,
+  },
 ];
 
 export const DEFAULT_CIRCLE_TYPES: CircleTypeOption[] = [
-  { code: 'plan', label: { 'zh-Hans': '旅游计划', 'zh-Hant': '旅遊計劃', en: 'Travel plan' }, enabled: true, sortOrder: 1 },
-  { code: 'photo', label: { 'zh-Hans': '旅游拍照', 'zh-Hant': '旅遊拍照', en: 'Travel photo' }, enabled: true, sortOrder: 2 },
+  {
+    code: 'plan',
+    label: { 'zh-Hans': '旅游计划', 'zh-Hant': '旅遊計劃', en: 'Travel plan' },
+    enabled: true,
+    sortOrder: 1,
+  },
+  {
+    code: 'photo',
+    label: { 'zh-Hans': '旅游拍照', 'zh-Hant': '旅遊拍照', en: 'Travel photo' },
+    enabled: true,
+    sortOrder: 2,
+  },
 ];
 
 export interface SiteConfigExtra {
@@ -40,7 +70,13 @@ export interface SiteOptionCatalog {
 }
 
 /** 把 jsonb 中不完全/脏的选项归一化成统一结构；缺失时回落到内置默认项。 */
-export function normalizeOptions({ raw, defaults }: { raw: unknown; defaults: readonly OptionItem[] }): OptionItem[] {
+export function normalizeOptions({
+  raw,
+  defaults,
+}: {
+  raw: unknown;
+  defaults: readonly OptionItem[];
+}): OptionItem[] {
   if (!Array.isArray(raw) || raw.length === 0) {
     return defaults.map((item) => ({ ...item, label: { ...item.label } }));
   }
@@ -52,12 +88,23 @@ export function normalizeOptions({ raw, defaults }: { raw: unknown; defaults: re
     const code = typeof candidate.code === 'string' ? candidate.code.trim() : '';
     if (!code || seen.has(code)) continue;
     seen.add(code);
-    const rawLabel = candidate.label && typeof candidate.label === 'object'
-      ? (candidate.label as Record<string, unknown>)
-      : {};
+    const rawLabel =
+      candidate.label && typeof candidate.label === 'object'
+        ? (candidate.label as Record<string, unknown>)
+        : {};
     const label = {
-      'zh-Hans': typeof rawLabel['zh-Hans'] === 'string' ? rawLabel['zh-Hans'] : (typeof rawLabel.zh === 'string' ? rawLabel.zh : ''),
-      'zh-Hant': typeof rawLabel['zh-Hant'] === 'string' ? rawLabel['zh-Hant'] : (typeof rawLabel.hant === 'string' ? rawLabel.hant : ''),
+      'zh-Hans':
+        typeof rawLabel['zh-Hans'] === 'string'
+          ? rawLabel['zh-Hans']
+          : typeof rawLabel.zh === 'string'
+            ? rawLabel.zh
+            : '',
+      'zh-Hant':
+        typeof rawLabel['zh-Hant'] === 'string'
+          ? rawLabel['zh-Hant']
+          : typeof rawLabel.hant === 'string'
+            ? rawLabel.hant
+            : '',
       en: typeof rawLabel.en === 'string' ? rawLabel.en : '',
     };
     normalized.push({
@@ -88,14 +135,22 @@ export function optionLabel({
   return options.find((item) => item.code === code)?.label[language] || code;
 }
 
-export function normalizeExtra({ extra }: { extra?: Record<string, unknown> | null }): SiteConfigExtra {
+export function normalizeExtra({
+  extra,
+}: {
+  extra?: Record<string, unknown> | null;
+}): SiteConfigExtra {
   const source = extra ?? {};
   return {
     ...source,
-    preferenceOptions: normalizeOptions({ raw: source.preferenceOptions, defaults: DEFAULT_PREFERENCE_OPTIONS }),
+    preferenceOptions: normalizeOptions({
+      raw: source.preferenceOptions,
+      defaults: DEFAULT_PREFERENCE_OPTIONS,
+    }),
     circleTypes: normalizeOptions({ raw: source.circleTypes, defaults: DEFAULT_CIRCLE_TYPES }),
-    covers: source.covers && typeof source.covers === 'object' && !Array.isArray(source.covers)
-      ? (source.covers as Record<string, string>)
-      : {},
+    covers:
+      source.covers && typeof source.covers === 'object' && !Array.isArray(source.covers)
+        ? (source.covers as Record<string, string>)
+        : {},
   };
 }

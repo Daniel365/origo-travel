@@ -23,6 +23,12 @@ export default defineConfig(({ mode }) => {
       port: Number(env.VITE_APP_PORT || 5174),
       proxy: {
         '/api': { target: env.VITE_DEV_PROXY_TARGET || 'http://127.0.0.1:3001', changeOrigin: true },
+        // Socket.IO 通知长连接：H5 同源 ws(s) 经代理转发到后端
+        '/socket.io': {
+          target: env.VITE_DEV_PROXY_TARGET || 'http://127.0.0.1:3001',
+          changeOrigin: true,
+          ws: true,
+        },
       },
     },
     plugins: [

@@ -8,6 +8,7 @@ const props = withDefaults(defineProps<{
   size?: 'home' | 'page' | 'detail'
   back?: boolean
   rightIcon?: string
+  rightBadge?: string
   brand?: boolean
   tagline?: boolean
 }>(), {
@@ -18,6 +19,7 @@ const props = withDefaults(defineProps<{
   size: 'page',
   back: false,
   rightIcon: '',
+  rightBadge: '',
   brand: true,
   tagline: true,
 })
@@ -47,8 +49,9 @@ const showBrand = computed(() => props.brand && !props.back)
         </view>
         <nc-brand v-else-if="showBrand" :tagline="tagline" dark />
         <view class="nc-hero__spacer" />
-        <view v-if="rightIcon" class="nc-hero__round" @click="emit('right')">
+        <view v-if="rightIcon" class="nc-hero__round nc-hero__round--action" @click="emit('right')">
           <wd-icon :name="rightIcon" size="19px" />
+          <view v-if="rightBadge" class="nc-hero__badge">{{ rightBadge }}</view>
         </view>
       </view>
 
@@ -197,6 +200,27 @@ const showBrand = computed(() => props.brand && !props.back)
     border-radius: 50%;
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
+  }
+
+  &__round--action { position: relative; }
+
+  &__badge {
+    position: absolute;
+    top: -4px;
+    right: -4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1;
+    color: #fff;
+    background: var(--nc-warn);
+    border: 2px solid rgba(255, 255, 255, 0.9);
+    border-radius: 999px;
   }
 
   &__titles {

@@ -1,4 +1,9 @@
-export type { CircleTypeOption, PreferenceOption, SiteConfigLanguage } from "@/api/globals";
+export type {
+  CircleTypeOption,
+  PreferenceOption,
+  SiteConfigLanguage,
+  SiteOptionCatalogResponseDto as SiteOptionCatalog,
+} from "@/api/globals";
 import type { CircleTypeOption, PreferenceOption, SiteConfigLanguage } from "@/api/globals";
 
 export type CoverKey =

@@ -14,7 +14,7 @@ const router = createRouter({
 })
 
 /** 需要登录的页面；H5 直接打开链接时不走守卫，由接口 401 兜底 */
-const PROTECTED = ['trip', 'tripSort', 'profile', 'membership']
+const PROTECTED = ['trip', 'tripSort', 'circleDetail', 'circlePublish', 'profile', 'membership']
 
 router.beforeEach((to, _from, next) => {
   if (PROTECTED.includes(String(to.name)) && !useUserStore().isLoggedIn) {

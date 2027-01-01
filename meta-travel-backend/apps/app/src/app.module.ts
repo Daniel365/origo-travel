@@ -5,6 +5,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { ItineraryEngine } from '@travel/core';
 import {
   AgentClient,
+  AiConfigService,
   AiGenerationLog,
   AppUser,
   Attraction,
@@ -16,6 +17,8 @@ import {
   DatabaseConfig,
   Destination,
   DestinationCacheService,
+  EmailCaptcha,
+  EmailService,
   envFiles,
   MembershipBenefit,
   MembershipPlan,
@@ -26,12 +29,15 @@ import {
   SiteConfig,
   SiteConfigService,
   SiteConfigTranslation,
+  SystemConfig,
+  SystemConfigService,
   Trip,
   UserBenefitSelection,
 } from '@travel/middleground';
 import { RedisModule } from '@travel/redis';
 import { AuthController } from './auth/auth.controller';
 import { AuthService } from './auth/auth.service';
+import { AppEmailController } from './email/email.controller';
 import { CircleController } from './circle/circle.controller';
 import { CircleService } from './circle/circle.service';
 import { CircleUploadController } from './circle/circleUpload.controller';
@@ -41,9 +47,13 @@ import { ContentService } from './content/content.service';
 import { DestinationsController } from './destinations/destinations.controller';
 import { MembershipController } from './membership/membership.controller';
 import { MembershipService } from './membership/membership.service';
+import { NotificationsModule } from './notification/notification.module';
+import { RealtimeModule } from './realtime/realtime.module';
 import { SiteConfigController } from './siteConfig/siteConfig.controller';
+import { PublicSystemConfigController } from './systemConfig/systemConfig.controller';
 import { QuotaService } from './trips/quota.service';
 import { TripsController } from './trips/trips.controller';
+import { GenerateTaskStore } from './trips/generate-task.store';
 import { TripsService } from './trips/trips.service';
 
 @Module({
@@ -67,11 +77,17 @@ import { TripsService } from './trips/trips.service';
       UserBenefitSelection,
       SiteConfig,
       SiteConfigTranslation,
+      SystemConfig,
+      EmailCaptcha,
     ]),
     RedisModule.forRoot(),
+    RealtimeModule,
+    NotificationsModule,
   ],
   controllers: [
     AuthController,
+    AppEmailController,
+    PublicSystemConfigController,
     DestinationsController,
     ContentController,
     CircleController,
@@ -82,15 +98,19 @@ import { TripsService } from './trips/trips.service';
   ],
   providers: [
     AuthService,
+    EmailService,
     TripsService,
+    GenerateTaskStore,
     ContentService,
     CircleService,
     QuotaService,
     MembershipService,
     MembershipPlanService,
     AgentClient,
+    AiConfigService,
     DestinationCacheService,
     SiteConfigService,
+    SystemConfigService,
     PasswordService,
     AttemptLimiter,
     { provide: ItineraryEngine, useValue: new ItineraryEngine() },

@@ -1,5 +1,5 @@
 import type { Trip } from '@/api/types'
-import { tripApi } from '@/api'
+import { Apis } from '@/api'
 
 /** 行程详情页的数据：加载、整单更新、清单勾选 */
 export function useTripDetail() {
@@ -11,7 +11,7 @@ export function useTripDetail() {
     loading.value = true
     failed.value = false
     try {
-      trip.value = await tripApi.details(id)
+      trip.value = await Apis.trips.details({ pathParams: { id } })
     }
     catch {
       failed.value = true
@@ -44,7 +44,7 @@ export function useTripDetail() {
     const checked = !current.checklist[key]
     current.checklist[key] = checked
     try {
-      await tripApi.updateChecklist(current.id, key, checked)
+      await Apis.trips.updateChecklist({ pathParams: { id: current.id }, data: { key, checked } })
     }
     catch {
       current.checklist[key] = !checked

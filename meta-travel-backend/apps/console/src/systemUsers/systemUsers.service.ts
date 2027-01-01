@@ -1,7 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { AccountStatus, CodedError, ConsoleRole, ErrorCode, ErrorCodeValue } from '@travel/core';
-import { BaseCrudService, ConsoleUser, PageQuery, PageResult, PasswordService } from '@travel/middleground';
+import {
+  BaseCrudService,
+  ConsoleUser,
+  PageQuery,
+  PageResult,
+  PasswordService,
+} from '@travel/middleground';
 import { Repository, SelectQueryBuilder } from 'typeorm';
 
 export interface SystemUserView {
@@ -9,6 +15,7 @@ export interface SystemUserView {
   username: string;
   role: ConsoleRole;
   status: AccountStatus;
+  email: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -31,10 +38,16 @@ export class SystemUsersService extends BaseCrudService<ConsoleUser> {
   }
 
   protected keywordColumns(): string[] {
-    return ['username'];
+    return ['username', 'email'];
   }
 
-  protected applyFilters({ qb, query }: { qb: SelectQueryBuilder<ConsoleUser>; query: SystemUserQuery }) {
+  protected applyFilters({
+    qb,
+    query,
+  }: {
+    qb: SelectQueryBuilder<ConsoleUser>;
+    query: SystemUserQuery;
+  }) {
     if (query.status) {
       qb.andWhere('e.status = :status', { status: query.status });
     }
@@ -52,15 +65,28 @@ export class SystemUsersService extends BaseCrudService<ConsoleUser> {
     username,
     password,
     role,
+    email,
   }: {
     username: string;
     password: string;
     role: ConsoleRole;
+    email?: string | null;
   }): Promise<SystemUserView> {
     await this.assertUsernameAvailable({ username });
+    const normalizedEmail = email ? email.trim().toLowerCase() : null;
+    if (normalizedEmail) {
+      await this.assertEmailAvailable({ email: normalizedEmail });
+    }
     const passwordHash = await this.passwords.hash({ plain: password });
     const saved = await super.create({
-      data: this.repo.create({ username, passwordHash, role, status: AccountStatus.active }),
+      data: this.repo.create({
+        username,
+        passwordHash,
+        role,
+        status: AccountStatus.active,
+        email: normalizedEmail,
+        emailVerifiedAt: normalizedEmail ? new Date() : null,
+      }),
     });
     return this.view({ user: saved });
   }
@@ -77,12 +103,23 @@ export class SystemUsersService extends BaseCrudService<ConsoleUser> {
       role?: ConsoleRole;
       status?: AccountStatus;
       password?: string;
+      email?: string | null;
     };
   }): Promise<SystemUserView> {
     const user = await this.getOrFail({ id });
     if (data.username !== undefined && data.username !== user.username) {
       await this.assertUsernameAvailable({ username: data.username });
       user.username = data.username;
+    }
+    if (data.email !== undefined) {
+      const normalized = data.email ? data.email.trim().toLowerCase() : null;
+      if (normalized !== user.email) {
+        if (normalized) {
+          await this.assertEmailAvailable({ email: normalized });
+        }
+        user.email = normalized;
+        user.emailVerifiedAt = normalized ? new Date() : null;
+      }
     }
     const demotingSelf =
       id === operatorId &&
@@ -128,6 +165,12 @@ export class SystemUsersService extends BaseCrudService<ConsoleUser> {
     }
   }
 
+  private async assertEmailAvailable({ email }: { email: string }): Promise<void> {
+    if (await this.repo.existsBy({ email })) {
+      throw new CodedError({ code: ErrorCode.CONSOLE_EMAIL_EXISTS });
+    }
+  }
+
   private async assertAnotherActiveAdmin({ excludeId }: { excludeId: string }): Promise<void> {
     const count = await this.repo
       .createQueryBuilder('e')
@@ -148,6 +191,7 @@ export class SystemUsersService extends BaseCrudService<ConsoleUser> {
       username: user.username,
       role: user.role,
       status: user.status,
+      email: user.email,
       createdAt: user.createdAt,
       updatedAt: user.updatedAt,
     };

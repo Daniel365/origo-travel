@@ -31,7 +31,7 @@ export class ContentService {
       where.routeCode = routeCode;
     }
     return this.prompts.find({
-      where: where as never,
+      where: where,
       order: { sortOrder: 'ASC', createdAt: 'DESC' },
     });
   }
@@ -45,7 +45,7 @@ export class ContentService {
       where.regionCode = regionCode;
     }
     return this.attractions.find({
-      where: where as never,
+      where: where,
       order: { sortOrder: 'ASC', createdAt: 'DESC' },
     });
   }

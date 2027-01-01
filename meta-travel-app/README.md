@@ -4,11 +4,13 @@
 
 ## 本地启动
 
-在仓库根目录（`travel-companion/`）按顺序启动：
+在仓库根目录（`meta-travel/`）按顺序启动（本机原生 PostgreSQL 54320 / Redis 63790，不需要 Docker）：
 
 ```bash
-# 1. PostgreSQL(54320) + Redis(63790)，需要 Docker
-cd travel-companion-backend && docker compose -f docker-compose.local.yml up -d
+# 1. PostgreSQL(54320) + Redis(63790)，本机原生服务（数据目录 ~/.local/share/meta-travel/）
+#    pg_ctl -D ~/.local/share/meta-travel/pgdata -l /tmp/meta-travel-pg.log -o "-p 54320 -k /tmp -h 127.0.0.1" start
+#    redis-server --port 63790 --requirepass travel_dev --appendonly yes --dir ~/.local/share/meta-travel/redis --daemonize yes
+cd meta-travel-backend
 
 # 2. 依赖、建表和种子数据（管理员账号 admin，密码见 .env.development 的 CONSOLE_SEED_ADMIN_PASSWORD）
 pnpm install && pnpm build && pnpm db:init
@@ -18,13 +20,13 @@ pnpm dev:app
 pnpm dev:cs
 
 # 4. 行程生成服务(3100)，默认 mock（只有马来西亚样例）
-cd ../travel-companion-agent && pnpm dev
+cd ../meta-travel-agent && pnpm dev
 
 # 5. 本项目（H5: http://localhost:5174）
-cd ../travel-companion-app && pnpm install && pnpm dev:h5
+cd ../meta-travel-app && pnpm install && pnpm dev:h5
 
 # 6. 可选：管理后台 http://localhost:5173
-cd ../travel-companion-console && pnpm dev
+cd ../meta-travel-console && pnpm dev
 ```
 
 微信小程序：`pnpm dev:mp-weixin`，用微信开发者工具导入 `dist/dev/mp-weixin`，并勾选「不校验合法域名」。
@@ -38,7 +40,7 @@ cd ../travel-companion-console && pnpm dev
 | `src/subTrip/` | 分包：行程详情、调整顺序，以及只有它们用到的组件和工具 |
 | `src/subUser/` | 分包：登录注册 |
 | `src/locales/` | 语言包 `zh-Hans` / `zh-Hant` / `en` |
-| `src/api/` | 接口和返回类型，与 `travel-companion-backend/apps/app` 对应 |
+| `src/api/` | 接口和返回类型，与 `meta-travel-backend/apps/app` 对应 |
 
 分包预下载配置在 `pages.config.ts` 的 `preloadRule`。新页面优先放进分包。
 

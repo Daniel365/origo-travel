@@ -4,7 +4,7 @@ import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { api } from "@/api/client";
+import { Apis } from "@/api";
 import { useConfirm } from "@/components/confirmProvider";
 import { PageHeader } from "@/components/pageHeader";
 import { buttonVariants } from "@/components/ui/button";
@@ -29,7 +29,7 @@ import type { Destination } from "@/types/destination";
 
 export default function DestinationsPage() {
   const confirm = useConfirm();
-  const fetcher = useCallback(({ query }: { query: ListQuery }) => api.destinations.list({ query }), []);
+  const fetcher = useCallback(({ query }: { query: ListQuery }) => Apis.destinations.list({ params: query }), []);
   const list = usePagedList<Destination>({ fetcher });
   const { reload, replaceRow, rows, pageInfo, query, setQuery } = list;
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -38,9 +38,9 @@ export default function DestinationsPage() {
     async ({ row, enabled }: { row: Destination; enabled: boolean }) => {
       setBusyId(row.id);
       try {
-        const next = await api.destinations.update({
-          id: row.id,
-          body: {
+        const next = await Apis.destinations.update({
+          pathParams: { id: row.id },
+          data: {
             code: row.code,
             name: row.name,
             keywords: row.keywords,
@@ -83,7 +83,7 @@ export default function DestinationsPage() {
         return;
       }
       try {
-        await api.destinations.delete({ id: row.id });
+        await Apis.destinations.delete({ pathParams: { id: row.id } });
         toast.success(t("common.deleted"));
         if (rows.length === 1 && query.page > 1) {
           setQuery({ patch: { page: query.page - 1 } });

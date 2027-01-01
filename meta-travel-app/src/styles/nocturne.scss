@@ -109,6 +109,9 @@ html body .wot-theme-light .wd-root-portal,
   --wot-toast-border-radius: 999px;
   --wot-toast-padding: 12px 20px;
   --wot-toast-font-size: 13px;
+  --wot-toast-line-height: 1.45;
+  --wot-toast-max-width: 280px;
+  --wot-toast-icon-size: 16px;
   --wot-cell-bg: #FFFFFF;
   --wot-cell-bg-active: #F7F7F8;
   --wot-cell-tap-bg: #F7F7F8;
@@ -304,7 +307,7 @@ body {
 }
 .wd-dialog__title { font-family: var(--nc-font-serif) !important; font-weight: 700 !important; color: var(--nc-ink) !important; }
 .wd-dialog__content { color: var(--nc-fog) !important; line-height: 1.6 !important; }
-.wd-dialog__actions-btn--confirm { color: var(--nc-ink) !important; font-weight: 600 !important; }
+.wd-dialog__actions-btn--confirm { color: #FFFFFF !important; font-weight: 600 !important; }
 
 .wd-toast { border-radius: 999px !important; }
 

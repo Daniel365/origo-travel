@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { api } from "@/api/client";
+import { Apis } from "@/api";
 import { PageHeader } from "@/components/pageHeader";
 import { Card, CardContent } from "@/components/ui/card";
 import { statCards } from "@/config/dashboard";
@@ -15,7 +15,7 @@ export default function DashboardPage() {
   const [stats, setStats] = useState<DashboardStats | null>(null);
 
   useEffect(() => {
-    api.dashboard
+    Apis.dashboard
       .stats()
       .then(setStats)
       .catch((error: unknown) => toast.error(tError({ error })));

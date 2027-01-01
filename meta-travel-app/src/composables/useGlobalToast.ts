@@ -9,6 +9,7 @@ interface GlobalToast {
 const defaultOptions: ToastOptions = {
   duration: 2000,
   show: false,
+  zIndex: 10000,
 }
 export const useGlobalToast = defineStore('global-toast', {
   state: (): GlobalToast => ({
@@ -24,6 +25,7 @@ export const useGlobalToast = defineStore('global-toast', {
       this.toastOptions = CommonUtil.deepMerge(options, {
         show: true,
         position: options.position || 'middle',
+        zIndex: options.zIndex ?? 10000,
       }) as ToastOptions
     },
     // 成功提示
@@ -37,7 +39,8 @@ export const useGlobalToast = defineStore('global-toast', {
     error(option: ToastOptions | string) {
       this.show(CommonUtil.deepMerge({
         iconName: 'error',
-        direction: 'vertical',
+        direction: 'horizontal',
+        iconSize: 16,
       }, typeof option === 'string' ? { msg: option } : option) as ToastOptions)
     },
     // 常规提示

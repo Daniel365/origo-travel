@@ -2,16 +2,17 @@
 
 import { useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { api } from "@/api/client";
+import { Apis } from "@/api";
 import { useConfirm } from "@/components/confirmProvider";
 import { OptionSelect } from "@/components/optionSelect";
 import { PageHeader } from "@/components/pageHeader";
 import { Button } from "@/components/ui/button";
 import { CustomColumn, DateTimeColumn, TextColumn, type Column } from "@/components/table/columns";
 import { DataTable } from "@/components/table/dataTable";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Modal } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Pagination } from "@/components/table/pagination";
 import { SearchBar } from "@/components/table/searchBar";
 import { EnumOptions } from "@/config/options";
@@ -25,6 +26,7 @@ import { accountStatuses, consoleRoles, type AccountStatus, type ConsoleRole } f
 interface EditorState {
   id: string | null;
   username: string;
+  email: string;
   password: string;
   role: ConsoleRole;
 }
@@ -35,7 +37,7 @@ export default function SystemUsersPage() {
   const confirm = useConfirm();
   const profile = useProfile();
   const isAdmin = profile.role === "admin";
-  const fetcher = useCallback(({ query }: { query: ListQuery }) => api.systemUsers.list({ query }), []);
+  const fetcher = useCallback(({ query }: { query: ListQuery }) => Apis.systemUsers.list({ params: query }), []);
   const list = usePagedList<SystemUser>({ fetcher });
   const { replaceRow, removeRow, reload } = list;
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -45,12 +47,12 @@ export default function SystemUsersPage() {
 
   function openCreate() {
     setFormError(null);
-    setEditor({ id: null, username: "", password: "", role: "operator" });
+    setEditor({ id: null, username: "", email: "", password: "", role: "operator" });
   }
 
   function openEdit(row: SystemUser) {
     setFormError(null);
-    setEditor({ id: row.id, username: row.username, password: "", role: row.role });
+    setEditor({ id: row.id, username: row.username, email: row.email ?? "", password: "", role: row.role as ConsoleRole });
   }
 
   async function submitEditor() {
@@ -76,9 +78,10 @@ export default function SystemUsersPage() {
         const body: SystemUserUpdate = {
           username: editor.username,
           role: editor.role,
+          ...(editor.email.trim() ? { email: editor.email.trim() } : {}),
           ...(editor.password ? { password: editor.password } : {}),
         };
-        const next = await api.systemUsers.update({ id: editor.id, body });
+        const next = await Apis.systemUsers.update({ pathParams: { id: editor.id }, data: body });
         replaceRow({ match: (row) => row.id === next.id, next });
         toast.success(t("systemUsers.updated"));
       } else {
@@ -86,8 +89,9 @@ export default function SystemUsersPage() {
           username: editor.username,
           password: editor.password,
           role: editor.role,
+          ...(editor.email.trim() ? { email: editor.email.trim() } : {}),
         };
-        await api.systemUsers.create({ body });
+        await Apis.systemUsers.create({ data: body });
         toast.success(t("systemUsers.created"));
         await reload();
       }
@@ -117,7 +121,7 @@ export default function SystemUsersPage() {
     }
     setBusyId(row.id);
     try {
-      const next = await api.systemUsers.update({ id: row.id, body: { status: nextStatus as AccountStatus } });
+      const next = await Apis.systemUsers.update({ pathParams: { id: row.id }, data: { status: nextStatus as AccountStatus } });
       replaceRow({ match: (item) => item.id === next.id, next });
       toast.success(t("common.updated"));
     } catch (error) {
@@ -140,7 +144,7 @@ export default function SystemUsersPage() {
     }
     setBusyId(row.id);
     try {
-      await api.systemUsers.delete({ id: row.id });
+      await Apis.systemUsers.delete({ pathParams: { id: row.id } });
       removeRow({ match: (item) => item.id === row.id });
       toast.success(t("systemUsers.deleted"));
     } catch (error) {
@@ -156,6 +160,16 @@ export default function SystemUsersPage() {
     () => [
       new TextColumn<SystemUser>({ key: "username", labelKey: "systemUsers.columns.username", get: (row) => row.username }),
       new CustomColumn<SystemUser>({
+        key: "email",
+        labelKey: "systemUsers.columns.email",
+        render: ({ row }) =>
+          row.email ? (
+            <span>{row.email}</span>
+          ) : (
+            <span className="text-xs text-muted-foreground">{t("auth.emailUnbound")}</span>
+          ),
+      }),
+      new CustomColumn<SystemUser>({
         key: "role",
         labelKey: "systemUsers.columns.role",
         render: ({ row }) => (
@@ -170,7 +184,7 @@ export default function SystemUsersPage() {
               }
               setBusyId(row.id);
               try {
-                const next = await api.systemUsers.update({ id: row.id, body: { role } });
+                const next = await Apis.systemUsers.update({ pathParams: { id: row.id }, data: { role } });
                 replaceRow({ match: (item) => item.id === next.id, next });
                 toast.success(t("common.updated"));
               } catch (error) {
@@ -243,32 +257,36 @@ export default function SystemUsersPage() {
       <DataTable columns={columns} rows={list.rows} rowKey={(row) => row.id} loading={list.loading} />
       <Pagination pageInfo={list.pageInfo} onChange={({ page }) => list.setQuery({ patch: { page } })} />
 
-      <Dialog
+      <Modal
         open={editor !== null}
         onOpenChange={(open) => {
           if (!open) {
             setEditor(null);
           }
         }}
+        title={editor?.id ? t("systemUsers.editTitle", { username: editor.username }) : t("systemUsers.createTitle")}
+        description={t("systemUsers.hints.role")}
+        footer={
+          <>
+            <Button type="button" variant="outline" onClick={() => setEditor(null)} disabled={saving}>
+              {t("common.cancel")}
+            </Button>
+            <Button type="submit" form="system-user-editor-form" disabled={saving}>
+              {editor?.id ? t("systemUsers.submitEdit") : t("systemUsers.submitCreate")}
+            </Button>
+          </>
+        }
       >
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>
-              {editor?.id
-                ? t("systemUsers.editTitle", { username: editor.username })
-                : t("systemUsers.createTitle")}
-            </DialogTitle>
-            <DialogDescription>{t("systemUsers.hints.role")}</DialogDescription>
-          </DialogHeader>
-          <form
-            noValidate
-            autoComplete="off"
-            className="grid gap-3"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void submitEditor();
-            }}
-          >
+        <form
+          id="system-user-editor-form"
+          noValidate
+          autoComplete="off"
+          className="grid gap-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void submitEditor();
+          }}
+        >
             {formError && (
               <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">
                 {formError}
@@ -285,10 +303,22 @@ export default function SystemUsersPage() {
               <p className="text-xs text-muted-foreground">{t("systemUsers.hints.username")}</p>
             </div>
             <div className="grid gap-1.5">
-              <Label htmlFor="system-user-password">{t("systemUsers.fields.password")}</Label>
+              <Label htmlFor="system-user-email">{t("systemUsers.fields.email")}</Label>
               <Input
+                id="system-user-email"
+                type="email"
+                autoComplete="email"
+                value={editor?.email ?? ""}
+                onChange={(event) => setEditor((prev) => (prev ? { ...prev, email: event.target.value } : prev))}
+                placeholder="admin@example.com"
+              />
+              <p className="text-xs text-muted-foreground">{t("systemUsers.hints.email")}</p>
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="system-user-password">{t("systemUsers.fields.password")}</Label>
+              <PasswordInput
                 id="system-user-password"
-                type="password"
+                autoComplete="new-password"
                 value={editor?.password ?? ""}
                 onChange={(event) => setEditor((prev) => (prev ? { ...prev, password: event.target.value } : prev))}
                 placeholder="••••••••"
@@ -308,17 +338,8 @@ export default function SystemUsersPage() {
                 }}
               />
             </div>
-            <DialogFooter className="-mx-4 -mb-4 mt-1">
-              <Button type="button" variant="outline" onClick={() => setEditor(null)} disabled={saving}>
-                {t("common.cancel")}
-              </Button>
-              <Button type="submit" disabled={saving}>
-                {editor?.id ? t("systemUsers.submitEdit") : t("systemUsers.submitCreate")}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+        </form>
+      </Modal>
     </div>
   );
 }

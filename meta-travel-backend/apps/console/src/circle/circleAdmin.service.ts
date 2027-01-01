@@ -1,15 +1,32 @@
 import { Injectable } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
+import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { CodedError, ErrorCode } from '@travel/core';
 import {
   AppUser,
   CircleComment,
+  CircleCommentReviewMethod,
+  CircleCommentStatus,
   CircleFavorite,
   CircleLike,
   CirclePost,
   CirclePostStatus,
+  CircleReviewMethod,
+  NotificationOutboxRow,
+  NotificationOutboxStatus,
 } from '@travel/middleground';
-import { In, Repository } from 'typeorm';
+import { DataSource, EntityManager, In, Repository } from 'typeorm';
+
+export type CircleAuditDecision = 'approve' | 'reject';
+
+export interface CircleAuditInput {
+  decision: CircleAuditDecision;
+  reason?: string;
+}
+
+function normalizeReason(reason?: string): string {
+  const value = (reason ?? '').trim();
+  return value ? value.slice(0, 64) : 'manual_rejected';
+}
 
 @Injectable()
 export class CircleAdminService {
@@ -19,14 +36,38 @@ export class CircleAdminService {
     @InjectRepository(CircleLike) private readonly likes: Repository<CircleLike>,
     @InjectRepository(CircleFavorite) private readonly favorites: Repository<CircleFavorite>,
     @InjectRepository(AppUser) private readonly users: Repository<AppUser>,
+    @InjectDataSource() private readonly dataSource: DataSource,
   ) {}
+
+  private async enqueueCommentNotice(comment: CircleComment, manager: EntityManager): Promise<void> {
+    const outbox = manager.getRepository(NotificationOutboxRow);
+    await outbox
+      .createQueryBuilder()
+      .insert()
+      .into(NotificationOutboxRow)
+      .values({
+        topic: 'circle',
+        payload: {
+          type: 'comment',
+          postId: comment.postId,
+          actorId: comment.userId,
+          commentId: comment.id,
+          commentContent: comment.content,
+        },
+        dedupeKey: `comment:${comment.id}`,
+        status: NotificationOutboxStatus.pending,
+        maxAttempts: 5,
+      })
+      .orIgnore()
+      .execute();
+  }
 
   async listPosts(status?: CirclePostStatus, type?: string) {
     const where: Record<string, unknown> = {};
     if (status) where.status = status;
     if (type) where.type = type;
     const posts = await this.posts.find({
-      where: where as never,
+      where: where,
       order: { createdAt: 'DESC' },
       take: 200,
     });
@@ -45,7 +86,53 @@ export class CircleAdminService {
     const post = await this.posts.findOne({ where: { id } });
     if (!post) throw new CodedError({ code: ErrorCode.COMMON_NOT_FOUND });
     post.status = status;
+    post.reviewMethod = CircleReviewMethod.manual;
+    post.auditedAt = new Date();
     return this.posts.save(post);
+  }
+
+  /** 人工审核帖子：只允许处理待审核记录；并发重复审核只有一次生效 */
+  async auditPost(id: string, input: CircleAuditInput) {
+    const post = await this.posts.findOne({ where: { id } });
+    if (!post) throw new CodedError({ code: ErrorCode.COMMON_NOT_FOUND });
+    if (post.status !== CirclePostStatus.pending) {
+      throw new CodedError({ code: ErrorCode.COMMON_VALIDATION_FAILED });
+    }
+    const patch: Partial<CirclePost> = {
+      status: input.decision === 'approve' ? CirclePostStatus.active : CirclePostStatus.rejected,
+      reviewMethod: CircleReviewMethod.manual,
+      auditReason: input.decision === 'reject' ? normalizeReason(input.reason) : null,
+      auditedAt: new Date(),
+    };
+    const result = await this.posts.update({ id, status: CirclePostStatus.pending }, patch);
+    if (!result.affected) throw new CodedError({ code: ErrorCode.COMMON_VALIDATION_FAILED });
+    return this.posts.findOneOrFail({ where: { id } });
+  }
+
+  /** 人工审核评论：通过时补计数并补发帖子评论通知；拒绝不计数、不通知 */
+  async auditComment(id: string, input: CircleAuditInput) {
+    const comment = await this.comments.findOne({ where: { id } });
+    if (!comment) throw new CodedError({ code: ErrorCode.COMMON_NOT_FOUND });
+    if (comment.status !== CircleCommentStatus.pending) {
+      throw new CodedError({ code: ErrorCode.COMMON_VALIDATION_FAILED });
+    }
+    const approved = input.decision === 'approve';
+    const patch: Partial<CircleComment> = {
+      status: approved ? CircleCommentStatus.active : CircleCommentStatus.rejected,
+      reviewMethod: CircleCommentReviewMethod.manual,
+      auditReason: approved ? null : normalizeReason(input.reason),
+      auditedAt: new Date(),
+    };
+    await this.dataSource.transaction(async (manager) => {
+      const comments = manager.getRepository(CircleComment);
+      const result = await comments.update({ id, status: CircleCommentStatus.pending }, patch);
+      if (!result.affected) throw new CodedError({ code: ErrorCode.COMMON_VALIDATION_FAILED });
+      if (approved) {
+        await manager.getRepository(CirclePost).increment({ id: comment.postId }, 'commentCount', 1);
+        await this.enqueueCommentNotice({ ...comment, ...patch }, manager);
+      }
+    });
+    return this.comments.findOneOrFail({ where: { id } });
   }
 
   async removePost(id: string) {
@@ -60,9 +147,12 @@ export class CircleAdminService {
     return { success: true };
   }
 
-  async listComments(postId?: string) {
+  async listComments(postId?: string, status?: CircleCommentStatus) {
+    const where: Record<string, unknown> = {};
+    if (postId) where.postId = postId;
+    if (status) where.status = status;
     const comments = await this.comments.find({
-      where: postId ? { postId } : {},
+      where,
       order: { createdAt: 'DESC' },
       take: 300,
     });

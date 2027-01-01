@@ -1,6 +1,7 @@
 import type { AuthSession, UserProfile } from '@/api/types'
 import { defineStore } from 'pinia'
-import { authApi } from '@/api'
+import { Apis } from '@/api'
+import { connectSocket, disconnectSocket } from '@/utils/socket'
 
 /** 登录态。由 persist 插件写入 storage */
 export const useUserStore = defineStore('user', {
@@ -16,6 +17,7 @@ export const useUserStore = defineStore('user', {
     setSession(session: AuthSession) {
       this.token = session.token
       this.profile = session.user
+      connectSocket()
     },
     /** 资料接口返回最新档案时同步（偏好/会员/绑定状态） */
     setProfile(profile: UserProfile | null) {
@@ -27,13 +29,14 @@ export const useUserStore = defineStore('user', {
         return
       }
       try {
-        this.profile = await authApi.me()
+        this.profile = await Apis.auth.me({ meta: { silent: true } })
       }
       catch {
         // 401 已在请求层处理
       }
     },
     logout() {
+      disconnectSocket()
       this.token = ''
       this.profile = null
     },

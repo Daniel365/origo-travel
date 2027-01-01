@@ -3,31 +3,33 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Loader2 } from "lucide-react";
-import { api, type ConsoleTripReport } from "@/api/client";
+import { Apis } from "@/api";
+import type { ConsoleTripReport } from "@/types/console";
 import { handleApiResults } from "@/api/requestUtils";
 import { PageHeader } from "@/components/pageHeader";
 import { t } from "@/i18n";
-
-function JsonPanel({ title, value }: { title: string; value: unknown }) {
-  if (value === null || value === undefined) return null;
-  return (
-    <section className="rounded-lg border bg-card p-4">
-      <h2 className="mb-2 text-sm font-semibold text-muted-foreground">{title}</h2>
-      <pre className="max-h-96 overflow-auto rounded bg-muted/50 p-3 text-xs leading-relaxed whitespace-pre-wrap break-all">
-        {JSON.stringify(value, null, 2)}
-      </pre>
-    </section>
-  );
-}
+import {
+  BudgetPanel,
+  CountdownPanel,
+  HotelPanel,
+  LogsPanel,
+  OverviewPanel,
+  PackingPanel,
+  RiskPanel,
+  TimelinePanel,
+  VisaPanel,
+} from "./tripDetailPanels";
+import { TABS, tabLabel, type TabKey } from "./tripDetailHelpers";
 
 export function TripsReportClient({ id }: { id: string }) {
   const [report, setReport] = useState<ConsoleTripReport | null>(null);
   const [loading, setLoading] = useState(true);
+  const [tab, setTab] = useState<TabKey>("timeline");
 
   useEffect(() => {
     let active = true;
     void handleApiResults({
-      api: () => api.trips.details({ id }),
+      api: () => Apis.trips.details({ pathParams: { id } }),
       showLoading: (val) => {
         if (active) setLoading(val);
       },
@@ -60,18 +62,6 @@ export function TripsReportClient({ id }: { id: string }) {
     );
   }
 
-  const fields = [
-    ["query", t("trips.report.query"), report.query],
-    ["user", t("trips.report.user"), `${report.user.nickname} (${report.user.email})`],
-    ["destination", t("trips.report.destination"), report.destinationName || report.destinationCode],
-    ["startDate", t("trips.report.startDate"), report.startDate],
-    ["days", t("trips.report.days"), report.days],
-    ["wedding", t("trips.report.wedding"), report.wedding ? t("common.yes") : t("common.no")],
-    ["totalCny", t("trips.report.totalCny"), report.totalCny],
-    ["status", t("trips.report.status"), report.status],
-    ["createdAt", t("trips.report.createdAt"), report.createdAt],
-  ] as const;
-
   return (
     <div className="space-y-4">
       <Link href="/trips" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
@@ -80,27 +70,37 @@ export function TripsReportClient({ id }: { id: string }) {
       </Link>
       <PageHeader title={report.title} subtitle={t("trips.report.subtitle")} />
 
-      <section className="rounded-lg border bg-card p-4">
-        <h2 className="mb-3 text-sm font-semibold text-muted-foreground">{t("trips.report.overview")}</h2>
-        <dl className="grid grid-cols-1 gap-x-6 gap-y-2 text-sm sm:grid-cols-2 lg:grid-cols-3">
-          {fields.map(([key, label, value]) => (
-            <div key={key} className="flex gap-2">
-              <dt className="shrink-0 text-muted-foreground">{label}：</dt>
-              <dd className="break-all font-medium">{String(value ?? "-")}</dd>
-            </div>
-          ))}
-        </dl>
-      </section>
+      <OverviewPanel report={report} />
+      <RiskPanel report={report} />
 
-      <JsonPanel title={t("trips.report.preferences")} value={report.prefs} />
-      <JsonPanel title={t("trips.report.itinerary")} value={report.days} />
-      <JsonPanel title={t("trips.report.hotel")} value={report.hotelPick} />
-      <JsonPanel title={t("trips.report.checklist")} value={report.checklist} />
-      <JsonPanel title={t("trips.report.risks")} value={report.risks} />
-      <JsonPanel title={t("trips.report.budget")} value={report.budget} />
-      <JsonPanel title={t("trips.report.knowledge")} value={report.kb} />
-      <JsonPanel title={t("trips.report.raw")} value={report.parsed} />
-      <JsonPanel title={t("trips.report.logs")} value={report.generationLogs} />
+      <div className="sticky top-0 z-10 -mx-1 flex gap-2 overflow-x-auto border-b border-border bg-background/95 px-1 py-3 backdrop-blur">
+        {TABS.map((key) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => setTab(key)}
+            className={
+              tab === key
+                ? "shrink-0 rounded-full bg-foreground px-4 py-1.5 text-xs font-semibold text-background shadow-sm"
+                : "shrink-0 rounded-full border border-border bg-card px-4 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
+            }
+          >
+            {tabLabel(key)}
+          </button>
+        ))}
+      </div>
+
+      <div>
+        {tab === "timeline" && <TimelinePanel report={report} />}
+        {tab === "visa" && <VisaPanel report={report} />}
+        {tab === "countdown" && <CountdownPanel report={report} />}
+        {tab === "packing" && <PackingPanel report={report} />}
+        {tab === "hotel" && <HotelPanel report={report} />}
+        {tab === "budget" && <BudgetPanel report={report} />}
+        {tab === "logs" && <LogsPanel report={report} />}
+      </div>
+
+      <p className="px-1 pt-2 text-[11px] leading-relaxed text-muted-foreground">{t("trip.disclaimer")}</p>
     </div>
   );
 }

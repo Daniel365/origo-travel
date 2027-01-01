@@ -49,4 +49,8 @@ export class AppUser extends BaseEntity {
 
   @Column({ name: 'member_until', type: 'timestamptz', nullable: true })
   memberUntil: Date | null;
+
+  /** Incremented on password reset to invalidate all previously issued JWTs. */
+  @Column({ name: 'token_version', type: 'int', default: 0 })
+  tokenVersion: number;
 }

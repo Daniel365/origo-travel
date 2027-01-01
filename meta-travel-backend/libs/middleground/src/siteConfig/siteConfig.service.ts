@@ -142,7 +142,7 @@ export class SiteConfigService {
   }
 
   private defaultView(): SiteConfigView {
-    return this.toView({ ...DEFAULT_SITE_CONFIG, id: '', updatedAt: new Date(0) })!;
+    return this.toView({ ...DEFAULT_SITE_CONFIG, id: '', updatedAt: new Date(0) });
   }
 
   private toView(config: SiteConfigSource, platform?: string): SiteConfigView | null {
@@ -177,7 +177,8 @@ export class SiteConfigService {
       showPlatforms: config.showPlatforms ?? DEFAULT_SITE_CONFIG.showPlatforms,
       extra: normalizeExtra({ extra: config.extra }),
       translations: translationMap,
-      updatedAt: config.id && config.updatedAt instanceof Date ? config.updatedAt.toISOString() : '',
+      updatedAt:
+        config.id && config.updatedAt instanceof Date ? config.updatedAt.toISOString() : '',
     };
   }
 }

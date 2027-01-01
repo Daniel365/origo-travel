@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import type { CirclePostDetail } from '@/api/types'
-import { circleApi } from '@/api'
+import { Apis } from '@/api'
 import CirclePostCard from '@/components/CirclePostCard.vue'
+import { useGlobalToast } from '@/composables/useGlobalToast'
+import { circleAuditReasonText } from '../auditReason'
 
 definePage({
   name: 'circleDetail',
@@ -9,7 +11,7 @@ definePage({
 
 const router = useRouter()
 const route = useRoute()
-const postId = String(route.params.id || '')
+const postId = ref(String(route.query.id || ''))
 const detail = ref<CirclePostDetail | null>(null)
 const commentText = ref('')
 const sending = ref(false)
@@ -18,12 +20,13 @@ const failed = ref(false)
 const focusComment = ref(false)
 
 async function load() {
-  if (!postId)
+  const id = postId.value
+  if (!id)
     return
   loading.value = true
   failed.value = false
   try {
-    detail.value = await circleApi.details(postId)
+    detail.value = await Apis.circle.details({ pathParams: { id } })
   }
   catch {
     failed.value = true
@@ -32,6 +35,11 @@ async function load() {
     loading.value = false
   }
 }
+
+onLoad((query) => {
+  // H5 下路由参数在 query 里，route.params 取不到
+  postId.value = String(query?.id || route.query.id || '')
+})
 
 onShow(() => {
   void load()
@@ -46,7 +54,7 @@ async function toggleLike() {
   post.likedByMe = !liked
   post.likeCount += liked ? -1 : 1
   try {
-    await circleApi.like(post.id, liked)
+    await (liked ? Apis.circle.unlike({ pathParams: { id: post.id } }) : Apis.circle.like({ pathParams: { id: post.id } }))
   }
   catch {
     post.likedByMe = liked
@@ -62,7 +70,7 @@ async function toggleFavorite() {
   post.favoritedByMe = !favorited
   post.favoriteCount += favorited ? -1 : 1
   try {
-    await circleApi.favorite(post.id, favorited)
+    await (favorited ? Apis.circle.unfavorite({ pathParams: { id: post.id } }) : Apis.circle.favorite({ pathParams: { id: post.id } }))
   }
   catch {
     post.favoritedByMe = favorited
@@ -76,12 +84,20 @@ async function sendComment() {
     return
   sending.value = true
   try {
-    const result = await circleApi.createComment(detail.value.id, content)
+    const result = await Apis.circle.addComment({ pathParams: { id: detail.value.id }, data: { content } })
+    const comment = result.comment
+    if (comment?.status === 'rejected') {
+      // 机器拒绝：不清空输入，方便用户修改后重新发送
+      useGlobalToast().error(i18nText('circles.commentRejected', { reason: circleAuditReasonText(comment.auditReason) }))
+      return
+    }
     detail.value = result.detail
     commentText.value = ''
+    if (comment?.status === 'pending')
+      useGlobalToast().info(i18nText('circles.commentPending'))
   }
   catch {
-    uni.showToast({ title: i18nText('circles.loadFailed'), icon: 'none' })
+    useGlobalToast().show(i18nText('circles.loadFailed'))
   }
   finally {
     sending.value = false
@@ -89,34 +105,53 @@ async function sendComment() {
 }
 
 async function removeComment(commentId: string) {
-  const confirmed = await uni.showModal({ content: i18nText('circles.deleteConfirm') })
-  if (!confirmed.confirm)
-    return
-  try {
-    detail.value = await circleApi.deleteComment(commentId)
-  }
-  catch {
-    uni.showToast({ title: i18nText('circles.loadFailed'), icon: 'none' })
-  }
+  useGlobalDialog().confirm({
+    title: i18nText('common.delete'),
+    msg: i18nText('circles.deleteConfirm'),
+    confirmButtonText: i18nText('common.delete'),
+    cancelButtonText: i18nText('common.cancel'),
+    success: async () => {
+      try {
+        await Apis.circle.deleteComment({ pathParams: { id: commentId } })
+        if (detail.value) {
+          detail.value = await Apis.circle.details({ pathParams: { id: detail.value.id } })
+        }
+      }
+      catch {
+        useGlobalToast().show(i18nText('circles.loadFailed'))
+      }
+    },
+  })
 }
 
 async function removePost() {
   if (!detail.value)
     return
-  const confirmed = await uni.showModal({ content: i18nText('circles.deleteConfirm') })
-  if (!confirmed.confirm)
-    return
-  try {
-    await circleApi.deletePost(detail.value.id)
-    router.back()
-  }
-  catch {
-    uni.showToast({ title: i18nText('circles.loadFailed'), icon: 'none' })
-  }
+  const id = detail.value.id
+  useGlobalDialog().confirm({
+    title: i18nText('common.delete'),
+    msg: i18nText('circles.deleteConfirm'),
+    confirmButtonText: i18nText('common.delete'),
+    cancelButtonText: i18nText('common.cancel'),
+    success: async () => {
+      try {
+        await Apis.circle.deletePost({ pathParams: { id } })
+        router.back()
+      }
+      catch {
+        useGlobalToast().show(i18nText('circles.loadFailed'))
+      }
+    },
+  })
 }
 
 function goTrip(tripId: string) {
-  router.push({ name: 'tripDetail', params: { id: tripId } })
+  router.push({ name: 'trip', params: { id: tripId } })
+}
+
+function goTopic(tag: string) {
+  uni.setStorageSync('circlePendingTopic', tag.replace(/^#/, ''))
+  router.pushTab({ name: 'circles' })
 }
 </script>
 
@@ -146,6 +181,7 @@ function goTrip(tripId: string) {
           @favorite="toggleFavorite"
           @remove="removePost"
           @trip="goTrip"
+          @topic="goTopic"
         />
 
         <view class="circle-detail__comments">

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { OptimizeAction, TripItem } from '@/api/types'
-import { tripApi } from '@/api'
+import { Apis } from '@/api'
 import { useSiteConfigStore } from '@/store/siteConfigStore'
 import BudgetPanel from '../components/BudgetPanel.vue'
 import CountdownPanel from '../components/CountdownPanel.vue'
@@ -28,6 +28,8 @@ const siteConfig = useSiteConfigStore()
 const dialog = useGlobalDialog()
 const toast = useGlobalToast()
 const { trip, loading, failed, load, apply, toggle } = useTripDetail()
+/** /trips/details/{id} 仅本人可访问；公开行程在圈子详情内以快照展示 */
+const readOnly = computed(() => false)
 
 const tripId = ref('')
 const tab = ref<string>('timeline')
@@ -86,6 +88,9 @@ function goBack() {
 }
 
 function removeItem(item: TripItem) {
+  if (readOnly.value) {
+    return
+  }
   const day = trip.value?.days.find(d => d.items.some(i => i.id === item.id))
   if (!day || day.items.length === 1) {
     toast.warning(i18nText('trip.keepOneItem'))
@@ -95,9 +100,14 @@ function removeItem(item: TripItem) {
     title: i18nText('common.delete'),
     msg: i18nText('trip.removeConfirm', { title: item.title }),
     success: async () => {
-      const ok = await apply(current => tripApi.updateItinerary(current.id, current.days.map(d => ({
-        itemIds: d.items.filter(i => i.id !== item.id).map(i => i.id),
-      }))))
+      const ok = await apply(current => Apis.trips.updateItinerary({
+        pathParams: { id: current.id },
+        data: {
+          days: current.days.map(d => ({
+            itemIds: d.items.filter(i => i.id !== item.id).map(i => i.id),
+          })),
+        },
+      }))
       if (ok) {
         toast.success(i18nText('trip.removed'))
       }
@@ -106,7 +116,13 @@ function removeItem(item: TripItem) {
 }
 
 async function chooseHotel(city: string, index: number) {
-  if (await apply(current => tripApi.updateHotels(current.id, { [city]: index }))) {
+  if (readOnly.value) {
+    return
+  }
+  if (await apply(current => Apis.trips.updateHotels({
+    pathParams: { id: current.id },
+    data: { pick: { [city]: index } },
+  }))) {
     toast.success(i18nText('hotel.switched'))
   }
 }
@@ -119,7 +135,10 @@ const optimizeActions = computed(() => ([
 
 async function optimize(action: { value: OptimizeAction }) {
   showOptimize.value = false
-  if (await apply(current => tripApi.optimize(current.id, action.value))) {
+  if (await apply(current => Apis.trips.optimize({
+    pathParams: { id: current.id },
+    data: { action: action.value },
+  }))) {
     toast.success(i18nText('trip.optimized'))
   }
 }
@@ -171,7 +190,16 @@ function runExport(action: { value: ExportKind }) {
   }
 }
 
+function onToggle(key: string) {
+  if (!readOnly.value) {
+    void toggle(key)
+  }
+}
+
 function goSort() {
+  if (readOnly.value) {
+    return
+  }
   if (trip.value) {
     router.push({ name: 'tripSort', params: { id: trip.value.id } })
   }
@@ -208,6 +236,10 @@ function goSort() {
     />
 
     <view class="detail__body">
+      <view v-if="readOnly" class="detail__readonly">
+        <wd-icon name="view" size="15px" />
+        <text>{{ i18nText('trip.readOnlyBanner') }}</text>
+      </view>
       <trip-summary :trip="trip" />
       <risk-list :trip="trip" />
 
@@ -228,10 +260,10 @@ function goSort() {
       </view>
 
       <view class="detail__content">
-        <trip-timeline v-if="tab === 'timeline'" :trip="trip" @toggle="toggle" @remove="removeItem" />
+        <trip-timeline v-if="tab === 'timeline'" :trip="trip" @toggle="onToggle" @remove="removeItem" />
         <visa-panel v-else-if="tab === 'visa'" :trip="trip" />
-        <countdown-panel v-else-if="tab === 'countdown'" :trip="trip" @toggle="toggle" />
-        <packing-panel v-else-if="tab === 'packing'" :trip="trip" @toggle="toggle" />
+        <countdown-panel v-else-if="tab === 'countdown'" :trip="trip" @toggle="onToggle" />
+        <packing-panel v-else-if="tab === 'packing'" :trip="trip" @toggle="onToggle" />
         <hotel-panel v-else-if="tab === 'hotel'" :trip="trip" @choose="chooseHotel" />
         <budget-panel v-else :trip="trip" />
       </view>
@@ -241,7 +273,7 @@ function goSort() {
       </view>
     </view>
 
-    <view class="detail__bar-wrap">
+    <view v-if="!readOnly" class="detail__bar-wrap">
       <view class="detail__bar">
         <view class="detail__bar-btn detail__bar-btn--primary" @click="showOptimize = true">
           <wd-icon name="sync" size="17px" />
@@ -334,6 +366,20 @@ function goSort() {
   }
 
   &__body { position: relative; z-index: 2; margin-top: -46px; }
+
+  &__readonly {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 12px;
+    padding: 10px 14px;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--nc-ink-2);
+    background: var(--nc-paper);
+    border: 1px solid var(--nc-line);
+    border-radius: var(--nc-radius-md, 14px);
+  }
 
   &__tabs {
     position: sticky;

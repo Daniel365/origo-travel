@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Trip, TripItem } from '@/api/types'
-import { tripApi } from '@/api'
+import { Apis } from '@/api'
 
 definePage({
   name: 'tripSort',
@@ -41,7 +41,7 @@ onLoad((query) => {
 async function load() {
   failed.value = false
   try {
-    const data = await tripApi.details(tripId)
+    const data = await Apis.trips.details({ pathParams: { id: tripId } })
     trip.value = data
     rows.value = data.days.flatMap((day, index): Row[] => [
       { kind: 'day', key: `day-${index}`, title: `${i18nText('trip.day', { n: index + 1 })} · ${day.city} · ${day.title}` },
@@ -130,7 +130,7 @@ async function save() {
   })
   saving.value = true
   try {
-    await tripApi.updateItinerary(trip.value.id, days)
+    await Apis.trips.updateItinerary({ pathParams: { id: trip.value.id }, data: { days } })
     saved.value = true
     toast.success(i18nText('sort.saved'))
     // 轻提示挂在当前页上，停留片刻再返回

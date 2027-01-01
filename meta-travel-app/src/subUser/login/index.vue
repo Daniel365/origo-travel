@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { authApi } from '@/api'
+import { Apis } from '@/api'
 import { useSiteConfigStore } from '@/store/siteConfigStore'
 
 definePage({
@@ -10,15 +10,55 @@ const user = useUserStore()
 const siteConfig = useSiteConfigStore()
 const toast = useGlobalToast()
 
-const mode = ref<'login' | 'register'>('login')
-const form = reactive({ email: '', password: '', nickname: '' })
+type Mode = 'login' | 'register' | 'forgot'
+
+const mode = ref<Mode>('login')
+const form = reactive({ email: '', password: '', nickname: '', code: '', newPassword: '' })
 const submitting = ref(false)
+const sendingCode = ref(false)
+const devCode = ref('')
+const cooldown = ref(0)
+const emailStatus = ref({ register: false, reset_password: false, bind_email: false, login: false })
+let cooldownTimer: ReturnType<typeof setInterval> | null = null
 const isRegister = computed(() => mode.value === 'register')
+const isForgot = computed(() => mode.value === 'forgot')
+const needsCode = computed(() => (
+  (mode.value === 'register' && emailStatus.value.register)
+  || (mode.value === 'forgot' && emailStatus.value.reset_password)
+))
 const statusBarHeight = uni.getSystemInfoSync().statusBarHeight || 0
 const topPadding = `${Math.max(statusBarHeight, 10) + 10}px`
 
 const heroTitle = computed(() => i18nText(isRegister.value ? 'auth.heroTitleRegister' : 'auth.heroTitleLogin'))
 const heroSubtitle = computed(() => i18nText(isRegister.value ? 'auth.heroSubtitleRegister' : 'auth.heroSubtitleLogin'))
+
+function stopCooldown() {
+  if (cooldownTimer) {
+    clearInterval(cooldownTimer)
+    cooldownTimer = null
+  }
+}
+
+onUnmounted(stopCooldown)
+
+onLoad(() => {
+  Apis.email.getEmailStatus({ meta: { public: true } })
+    .then((status) => {
+      emailStatus.value = status
+    })
+    .catch(() => {
+      emailStatus.value = { register: false, reset_password: false, bind_email: false, login: false }
+    })
+})
+
+function switchMode(next: Mode) {
+  mode.value = next
+  form.code = ''
+  form.newPassword = ''
+  devCode.value = ''
+  cooldown.value = 0
+  stopCooldown()
+}
 
 function goBack() {
   if (getCurrentPages().length > 1) {
@@ -33,13 +73,58 @@ function invalidReason(): string {
   if (!/^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(form.email.trim())) {
     return i18nText('auth.emailInvalid')
   }
+  if (isForgot.value) {
+    if (form.newPassword.length < 8) {
+      return i18nText('auth.passwordShort')
+    }
+    if (needsCode.value && form.code.trim().length < 4) {
+      return i18nText('auth.codeRequired')
+    }
+    return ''
+  }
   if (!form.password) {
     return i18nText('auth.passwordRequired')
   }
   if (isRegister.value && form.password.length < 8) {
     return i18nText('auth.passwordShort')
   }
+  if (isRegister.value && needsCode.value && form.code.trim().length < 4) {
+    return i18nText('auth.codeRequired')
+  }
   return ''
+}
+
+async function sendCode() {
+  if (sendingCode.value || cooldown.value > 0) {
+    return
+  }
+  if (!/^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(form.email.trim())) {
+    toast.warning(i18nText('auth.emailInvalid'))
+    return
+  }
+  sendingCode.value = true
+  try {
+    const type = isRegister.value ? 'register' : 'reset_password'
+    const result = await Apis.email.sendCode({
+      data: { email: form.email.trim(), type },
+      meta: { public: true },
+    })
+    devCode.value = result.devCode ?? ''
+    cooldown.value = Math.min(60, Math.max(1, result.expiresIn))
+    stopCooldown()
+    cooldownTimer = setInterval(() => {
+      cooldown.value = Math.max(0, cooldown.value - 1)
+      if (cooldown.value === 0) {
+        stopCooldown()
+      }
+    }, 1000)
+  }
+  catch {
+    // 请求层已提示错误
+  }
+  finally {
+    sendingCode.value = false
+  }
 }
 
 async function submit() {
@@ -51,9 +136,34 @@ async function submit() {
   submitting.value = true
   try {
     const email = form.email.trim()
+    if (isForgot.value) {
+      await Apis.auth.forgotPassword({
+        data: {
+          email,
+          code: form.code.trim(),
+          newPassword: form.newPassword,
+        },
+        meta: { public: true },
+      })
+      toast.success(i18nText('auth.forgotSuccess'))
+      switchMode('login')
+      form.password = ''
+      return
+    }
     const session = isRegister.value
-      ? await authApi.register({ email, password: form.password, nickname: form.nickname.trim() || undefined })
-      : await authApi.login({ email, password: form.password })
+      ? await Apis.auth.register({
+          data: {
+            email,
+            password: form.password,
+            nickname: form.nickname.trim() || undefined,
+            ...(needsCode.value ? { code: form.code.trim() } : {}),
+          },
+          meta: { public: true },
+        })
+      : await Apis.auth.login({
+          data: { email, password: form.password },
+          meta: { public: true },
+        })
     user.setSession(session)
     if (getCurrentPages().length > 1) {
       uni.navigateBack()
@@ -95,18 +205,26 @@ async function submit() {
     </view>
 
     <view class="login__sheet">
-      <view class="login__mode">
+      <!-- 找回密码是登录面板里的子流程：独立页头，带返回登录按钮 -->
+      <view v-if="isForgot" class="login__forgot-head">
+        <view class="login__forgot-back" @click="switchMode('login')">
+          <wd-icon name="arrow-left" size="14px" />
+          <text>{{ i18nText('auth.forgotBack') }}</text>
+        </view>
+        <text class="login__forgot-title">{{ i18nText('auth.forgotTitle') }}</text>
+      </view>
+      <view v-else class="login__mode">
         <view
           class="login__mode-item"
           :class="{ 'login__mode-item--active': !isRegister }"
-          @click="mode = 'login'"
+          @click="switchMode('login')"
         >
           {{ i18nText('auth.login') }}
         </view>
         <view
           class="login__mode-item"
           :class="{ 'login__mode-item--active': isRegister }"
-          @click="mode = 'register'"
+          @click="switchMode('register')"
         >
           {{ i18nText('auth.register') }}
         </view>
@@ -123,13 +241,23 @@ async function submit() {
             custom-class="login__input"
           />
         </view>
-        <view class="login__field">
+        <view v-if="!isForgot" class="login__field">
           <text class="login__label">{{ i18nText('auth.password') }}</text>
           <wd-input
             v-model="form.password"
             show-password
             no-border
             :placeholder="i18nText('auth.passwordPlaceholder')"
+            custom-class="login__input"
+          />
+        </view>
+        <view v-if="isForgot" class="login__field">
+          <text class="login__label">{{ i18nText('auth.newPassword') }}</text>
+          <wd-input
+            v-model="form.newPassword"
+            show-password
+            no-border
+            :placeholder="i18nText('auth.newPasswordPlaceholder')"
             custom-class="login__input"
           />
         </view>
@@ -143,18 +271,48 @@ async function submit() {
             custom-class="login__input"
           />
         </view>
+        <view v-if="needsCode" class="login__field">
+          <text class="login__label">{{ i18nText('auth.code') }}</text>
+          <view class="login__code-row">
+            <wd-input
+              v-model="form.code"
+              inputmode="numeric"
+              :maxlength="6"
+              no-border
+              :placeholder="i18nText('auth.codePlaceholder')"
+              custom-class="login__input"
+            />
+            <view
+              class="login__code-btn"
+              :class="{ 'login__code-btn--disabled': sendingCode || cooldown > 0 }"
+              @click="sendCode"
+            >
+              {{ sendingCode
+                ? i18nText('auth.sendingCode')
+                : cooldown > 0
+                  ? i18nText('auth.codeResendIn', { seconds: cooldown })
+                  : i18nText('auth.sendCode') }}
+            </view>
+          </view>
+          <text v-if="devCode" class="login__dev-code">
+            {{ i18nText('auth.devCodeHint', { code: devCode }) }}
+          </text>
+        </view>
       </view>
 
       <view class="login__submit">
         <nc-button variant="primary" size="large" block :loading="submitting" @click="submit">
-          {{ i18nText(isRegister ? 'auth.register' : 'auth.login') }}
+          {{ i18nText(isForgot ? 'auth.forgotSubmit' : isRegister ? 'auth.register' : 'auth.login') }}
         </nc-button>
       </view>
-      <view class="login__switch" @click="mode = isRegister ? 'login' : 'register'">
+      <view v-if="!isForgot && !isRegister" class="login__forgot-row">
+        <text class="login__forgot-btn" @click="switchMode('forgot')">{{ i18nText('auth.forgotTitle') }}</text>
+      </view>
+      <view v-if="!isForgot" class="login__switch" @click="switchMode(isRegister ? 'login' : 'register')">
         <text>{{ i18nText(isRegister ? 'auth.toLogin' : 'auth.toRegister') }}</text>
         <wd-icon name="arrow-right" size="13px" />
       </view>
-      <text class="login__note">{{ i18nText('auth.secureNote') }}</text>
+      <text class="login__note" :class="{ 'login__note--forgot': isForgot }">{{ i18nText('auth.secureNote') }}</text>
     </view>
   </view>
 </template>
@@ -308,6 +466,35 @@ async function submit() {
     }
   }
 
+  &__forgot-head {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 40px;
+  }
+
+  &__forgot-back {
+    display: inline-flex;
+    gap: 2px;
+    align-items: center;
+    height: 32px;
+    padding: 0 12px 0 6px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--nc-ink);
+    background: var(--nc-mist);
+    border: 1px solid var(--nc-line);
+    border-radius: 999px;
+  }
+
+  &__forgot-title {
+    font-family: var(--nc-font-serif);
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--nc-ink);
+  }
+
   &__fields { display: flex; flex-direction: column; gap: 12px; margin-top: 18px; }
 
   &__field { display: flex; flex-direction: column; gap: 6px; }
@@ -333,7 +520,51 @@ async function submit() {
     border-radius: 12px;
   }
 
+  &__code-row { display: flex; gap: 8px; align-items: center; }
+
+  &__code-row :deep(.login__input) {
+    flex: 1;
+    min-width: 0;
+  }
+
+  &__code-btn {
+    flex-shrink: 0;
+    height: 46px;
+    padding: 0 14px;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 46px;
+    text-align: center;
+    color: var(--nc-ink);
+    background: var(--nc-mist);
+    border: 1px solid var(--nc-line);
+    border-radius: 12px;
+
+    &--disabled { opacity: 0.5; }
+  }
+
+  &__dev-code {
+    display: block;
+    margin-top: 6px;
+    padding-left: 2px;
+    font-size: 11px;
+    color: var(--nc-fog);
+  }
+
   &__submit { margin-top: 20px; }
+
+  &__forgot-row {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 6px;
+  }
+
+  &__forgot-btn {
+    padding: 6px 2px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--nc-ink);
+  }
 
   &__switch {
     display: flex;
@@ -348,5 +579,7 @@ async function submit() {
   }
 
   &__note { display: block; font-size: 10.5px; line-height: 1.55; color: #85858A; text-align: center; }
+
+  &__note--forgot { margin-top: 12px; }
 }
 </style>

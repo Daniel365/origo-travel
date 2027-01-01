@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ImagePlus, Loader2, Plus, RefreshCw, Save, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { api } from "@/api/client";
+import { Apis } from "@/api";
 import { handleApiResults } from "@/api/requestUtils";
 import { PageHeader } from "@/components/pageHeader";
 import { Button } from "@/components/ui/button";
@@ -90,7 +90,7 @@ export default function SiteConfigPage() {
   useEffect(() => {
     let active = true;
     void handleApiResults({
-      api: () => api.siteConfig.details(),
+      api: () => Apis.siteConfig.details({ params: {} }),
       showLoading: (val) => {
         if (active) setLoading(val);
       },
@@ -183,8 +183,8 @@ export default function SiteConfigPage() {
     }
     await handleApiResults({
       api: () =>
-        api.siteConfig.update({
-          body: {
+        Apis.siteConfig.update({
+          data: {
             nameEn: nameEn.trim(),
             logoUrl: logoUrl.trim() || null,
             iconUrl: iconUrl.trim() || null,

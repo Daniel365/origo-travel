@@ -34,7 +34,7 @@ const behind = (await git(ROOT, ['rev-list', '--count', 'HEAD..@{u}'])) || '-'
 const pad = (s, n) => String(s).padEnd(n)
 console.log(`\n${pad('工作区', 12)}${pad('分支', 14)}${pad('脏文件', 8)}${pad('领先', 8)}落后`)
 console.log('-'.repeat(50))
-console.log(pad('meta-travel', 12) + pad(branch, 14) + pad(String(lines.length), 8) + pad(`+${ahead}`, 8) + `-${behind}`)
+console.log(pad('origo-travel', 12) + pad(branch, 14) + pad(String(lines.length), 8) + pad(`+${ahead}`, 8) + `-${behind}`)
 console.log(`\n${pad('子项目', 12)}${pad('目录', 28)}脏文件`)
 console.log('-'.repeat(50))
 for (const [key, repo] of Object.entries(REPOS)) {

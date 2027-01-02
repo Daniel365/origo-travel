@@ -1,0 +1,38 @@
+# OrigoTravel Agent。由 Nest 后端经 HMAC 签名调用，端口 3100
+name: origo-travel-agent
+
+services:
+  agent:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple}
+    image: origo-travel-agent
+    container_name: origo-travel-agent
+    restart: unless-stopped
+    pull_policy: build
+    env_file:
+      - .env.${APP_ENV:-production}
+    environment:
+      WORKERS: ${WORKERS:-2}
+      LOG_FILE: /app/logs/agent.log
+    ports:
+      - '3100:3100'
+    volumes:
+      - origo-travel-agent-logs:/app/logs
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'python',
+          '-c',
+          "import sys,urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:3100/health', timeout=5).status == 200 else 1)",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  origo-travel-agent-logs:

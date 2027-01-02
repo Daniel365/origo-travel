@@ -1,8 +1,8 @@
-# 沅弈游（MetaTravel） · Nocturne 夜航 UI 规范
+# 沅弈游（OrigoTravel） · Nocturne 夜航 UI 规范
 
 > 版本 **v1.0 · 2026.12**  
 > 设计基准 **390 × 844** · 栅格基数 **4 pt**  
-> Figma：[`01 · UI 规范 / 沅弈游（MetaTravel）Nocturne`](https://www.figma.com/design/E8EMtRahbmlcvnlyKZSG84/Untitled?node-id=149-3817)（`nodeId: 149:3817`）  
+> Figma：[`01 · UI 规范 / 沅弈游（OrigoTravel）Nocturne`](https://www.figma.com/design/E8EMtRahbmlcvnlyKZSG84/Untitled?node-id=149-3817)（`nodeId: 149:3817`）  
 > 配套文档：[组件 UI 规范](./nocturne-component-standard.md) · Figma [`09 · 组件规范 / Nocturne Components`](https://www.figma.com/design/E8EMtRahbmlcvnlyKZSG84/Untitled?node-id=149-4071)（`149:4071`）  
 > 核查基准：Wot UI v2.6.0 文档（项目依赖 `@wot-ui/ui ^2.3.1`，使用具体 API 前以 `wot info` / `wot doc` 复核）。
 

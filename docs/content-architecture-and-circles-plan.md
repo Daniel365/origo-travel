@@ -1,7 +1,7 @@
-# 沅弈游 MetaTravel：内容架构、行程收口与圈子规划（v3）
+# 沅弈游 OrigoTravel：内容架构、行程收口与圈子规划（v3）
 
 > 覆盖需求 1–5 与后续两项补充要求（接口命名 skill、圈子底部导航全平台开放）。
-> 日期：2026-12-31 · 适用四仓：`meta-travel-backend` / `meta-travel-app` / `meta-travel-console`（`meta-travel-agent` 无需改动）。
+> 日期：2026-12-31 · 适用四仓：`origo-travel-backend` / `origo-travel-app` / `origo-travel-console`（`origo-travel-agent` 无需改动）。
 > v2 更新：按实际落地代码校准页面路径与执行状态；新增 §6 接口命名规范 Skill、§7 底部导航平台口径。
 
 ---
@@ -10,7 +10,7 @@
 
 | 问题 | 取证 | 结论 |
 |---|---|---|
-| 同一个行程四处重复 | `meta-travel-app/src/pages/index/index.vue:37,68-72,227-247`（首页「继续规划」）、`src/pages/trips/index.vue:24-32,181-205`（行程页「FEATURED JOURNEY」）、`src/pages/mine/index.vue:17-19,28-34,96-112,228-253`（我的页「旅行中」+ 档案副标题） | 三处都读 `tripApi.list` 的首条，口径还不一致（`mine` 优先「进行中」，其余纯 `list[0]`）；详情 `subTrip/detail/index.vue:65-72` 又重复状态/日期 |
+| 同一个行程四处重复 | `origo-travel-app/src/pages/index/index.vue:37,68-72,227-247`（首页「继续规划」）、`src/pages/trips/index.vue:24-32,181-205`（行程页「FEATURED JOURNEY」）、`src/pages/mine/index.vue:17-19,28-34,96-112,228-253`（我的页「旅行中」+ 档案副标题） | 三处都读 `tripApi.list` 的首条，口径还不一致（`mine` 优先「进行中」，其余纯 `list[0]`）；详情 `subTrip/detail/index.vue:65-72` 又重复状态/日期 |
 | 内容库只有目的地一份 KB | 后端 `Destination` 的 jsonb（regionGroups/geoRule/tips/hotels/packing/countdown/visa/landing）+ `scripts/seed/malaysia.json`；无 route/prompt/attraction/country 实体 | 用户端「推荐路线/示例」是硬编码 `EXAMPLES` / `INSPIRATIONS` / `QUICK_STARTS`，后台改不了 |
 | 提示词与景点不是内容资产 | `src/pages/index/index.vue:198-207` 仅自由文本 `query`；`ItemType='sight'` 只是行程项类型标签 | 没有可维护的「提示词模板」与「景点/体验」目录 |
 | 跳转三套 API 混用 | `router.push/pushTab/back` + `uni.navigateTo/navigateBack` + `uni.switchTab`（`src/api/core/handlers.ts:30`、`subTrip/detail/index.vue:76-81`、`subUser/login/index.vue:56-61`、`membership/index.vue:167-174`） | 401 绕过路由守卫、登录不回跳来源页、返回兜底不统一 |
@@ -172,7 +172,7 @@ TabBar 从 3 项扩展为 4 项：`首页 / 行程 / 圈子 / 我的`（`src/pag
 
 ## 6. 接口命名规范 Skill（对齐 shen-quan）
 
-**技能位置**：`.agents/skills/meta-travel-api-naming/SKILL.md`（会话技能目录自动加载），配套对照表 `.agents/skills/meta-travel-api-naming/references/route-mapping.md`。
+**技能位置**：`.agents/skills/origo-travel-api-naming/SKILL.md`（会话技能目录自动加载），配套对照表 `.agents/skills/origo-travel-api-naming/references/route-mapping.md`。
 **取证来源**：`/Applications/MyWork/shen-quan/.agents/skills/shenquan-pro-orchestrator/references/backend.md` §4–5 与 `shen-quan-pro-backend/apps` 路由统计（`list` 133 / `details` 89 / `delete` 60 / `create` 51 / `update` 51）。
 
 ### 6.1 强制基本原则（MUST，不因项目习惯妥协）
@@ -233,9 +233,9 @@ TabBar 从 3 项扩展为 4 项：`首页 / 行程 / 圈子 / 我的`（`src/pag
 
 ### 8.1 登录 500
 
-**根因不是业务代码**：PostgreSQL(54320) / Redis(63790) 未运行，`AuthService` 查询用户或 `QuotaService`/`AttemptLimiter` 访问 Redis 时抛未捕获异常，被全局异常过滤器包装成 `COMMON_INTERNAL_ERROR`。
+**根因不是业务代码**：PostgreSQL(54330) / Redis(63800) 未运行，`AuthService` 查询用户或 `QuotaService`/`AttemptLimiter` 访问 Redis 时抛未捕获异常，被全局异常过滤器包装成 `COMMON_INTERNAL_ERROR`。
 
-**处置**：拉起本机原生 PostgreSQL(54320) / Redis(63790)（数据目录 `~/.local/share/meta-travel/`），本地开发不启 Docker。复测：错误密码返回 401 `AUTH_INVALID_CREDENTIALS`，注册+登录返回 200。**不做假修复**（不加吞异常兜底把 500 变 401）。
+**处置**：拉起本机原生 PostgreSQL(54330) / Redis(63800)（数据目录 `~/.local/share/origo-travel/`），本地开发不启 Docker。复测：错误密码返回 401 `AUTH_INVALID_CREDENTIALS`，注册+登录返回 200。**不做假修复**（不加吞异常兜底把 500 变 401）。
 
 **顺带修复的真 bug**：`CirclePageQueryDto.page` / `pageSize` 缺 `@Type(() => Number)`，query string 到 class-validator 仍是字符串，`@IsInt()` 拒掉 `page=1`，导致圈子页一直显示「内容暂时没加载出来」。补 `@Type(() => Number)` 后 `GET /api/v1/circle/posts?page=1&pageSize=12` 正常。
 

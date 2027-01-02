@@ -1,0 +1,30 @@
+# 可选部署编排；本地开发不启 Docker，直接用本机原生 PostgreSQL(54330) / Redis(63800)
+name: origo-travel-backend
+
+services:
+  postgres:
+    image: postgres:16
+    container_name: origo-travel-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: travel
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: travel_dev
+    ports:
+      - '54330:5432'
+    volumes:
+      - origo-travel-postgres-data:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7
+    container_name: origo-travel-redis
+    restart: unless-stopped
+    command: ['redis-server', '--requirepass', 'travel_dev', '--appendonly', 'yes']
+    ports:
+      - '63800:6379'
+    volumes:
+      - origo-travel-redis-data:/data
+
+volumes:
+  origo-travel-postgres-data:
+  origo-travel-redis-data:

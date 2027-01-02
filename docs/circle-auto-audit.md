@@ -1,6 +1,6 @@
 # 圈子内容自动审核技术方案
 
-> 参考 `shen-quan-pro` 的 `userProfileAudit`（用户资料审核）三态审核模型，为 MetaTravel 圈子帖子与评论增加「机审优先、人工兜底」的自动审核能力。
+> 参考 `shen-quan-pro` 的 `userProfileAudit`（用户资料审核）三态审核模型，为 OrigoTravel 圈子帖子与评论增加「机审优先、人工兜底」的自动审核能力。
 >
 > 本文是实施契约：字段、接口、状态机、失败语义以本文为准。
 
@@ -9,7 +9,7 @@
 圈子目前发帖、评论即写即展示，没有任何内容风控。需要：
 
 1. 用户发布帖子 / 评论时自动判定，**直接通过**的立即展示，**明确违规**的直接拦截并告知原因，**拿不准**的进入待人工审核，不对外展示。
-2. 判定引擎放在无状态的 `meta-travel-agent`（不碰数据库），编排与状态落库全部在 `meta-travel-backend`，与 shen-quan「判定与编排分离」保持一致。
+2. 判定引擎放在无状态的 `origo-travel-agent`（不碰数据库），编排与状态落库全部在 `origo-travel-backend`，与 shen-quan「判定与编排分离」保持一致。
 3. 判定不可用时**宁可转人工，绝不自动放行**（fail-closed）。
 4. 运营后台可在圈子管理里查看待审 / 已拒绝内容，并人工通过或拒绝。
 5. 用户端发布页、评论框根据审核结果显示不同提示，而不是一律提示成功。
@@ -39,7 +39,7 @@
 - `reject` → 落 `rejected`，不展示，记录 `riskLevel/riskType/matched*` 与 `auditReason`，`reviewMethod = auto`。
 - `manual` → 落 `pending`，不展示，记录命中明细供运营参考，`reviewMethod = auto`，等待后台人工 `approve` / `reject`（人工处理后 `reviewMethod = manual`）。
 
-## 3. 判定引擎（meta-travel-agent）
+## 3. 判定引擎（origo-travel-agent）
 
 新增 `app/services/audit_service.py`、`app/services/normalizer.py`、`app/data/sensitive_words.json`，以及 `POST /api/v1/audit/text`（后端 HMAC 签名，`require_backend_signature`）。
 
@@ -103,7 +103,7 @@
 - `POST /api/v1/audit/reload`：热重载词表，返回 `{version, wordsCount}`。
 - 词表文件缺失 / 加载失败：`wordsVersion=""`、词表为空，但结构规则仍生效；后端需感知版本为空？——不把空词表当失败，仍按结果执行（与 shen-quan 一致）。
 
-## 4. 后端编排（meta-travel-backend）
+## 4. 后端编排（origo-travel-backend）
 
 ### 4.1 数据模型（circle_post / circle_comment 同构）
 
@@ -173,14 +173,14 @@
 - 请求校验失败（空内容等）仍按原有 400。
 - 人工通过 / 拒绝幂等保护：基于当前状态的条件更新（`WHERE status='pending'`），并发重复审核只有一个生效。
 
-## 5. 管理端（meta-travel-console）
+## 5. 管理端（origo-travel-console）
 
 - 圈子管理页状态筛选扩展为：全部 / 展示中 / 待审核 / 已拒绝 / 已隐藏。
 - 表格新增「审核」列：展示 `riskType` + `riskLevel`（如 `porn · high`）或 `-`；`auditReason` 摘要。
 - 行操作：`pending` 记录出现「通过」「拒绝」按钮，调用新的 audit 接口，成功后刷新列表。
 - 评论面板：展示评论状态与命中信息；`pending` 评论同样有通过/拒绝按钮。
 
-## 6. 用户端（meta-travel-app）
+## 6. 用户端（origo-travel-app）
 
 - `CirclePostResponseDto` / `CircleCommentResponseDto` 补审核字段（`status` 联合类型扩展、`auditReason`、`riskLevel` 等）。
 - 发布页提交成功回调根据 `post.status`：
@@ -220,13 +220,13 @@
 
 ## 8. 变更文件清单
 
-- `meta-travel-agent`：`app/services/audit_service.py`、`app/services/normalizer.py`、`app/data/sensitive_words.json`、`app/api/audit.py`、`app/models/schemas.py`、`app/config.py`、`app/main.py`、`tests/test_audit.py`
-- `meta-travel-backend`：
+- `origo-travel-agent`：`app/services/audit_service.py`、`app/services/normalizer.py`、`app/data/sensitive_words.json`、`app/api/audit.py`、`app/models/schemas.py`、`app/config.py`、`app/main.py`、`tests/test_audit.py`
+- `origo-travel-backend`：
   - `libs/middleground/src/entities/circlePost.entity.ts`、`circleComment.entity.ts`
   - `libs/middleground/src/agent/agentClient.ts`
   - `apps/app/src/circle/circle.service.ts`、`circle.controller.ts`（如需返回类型）
   - `apps/console/src/circle/circleAdmin.controller.ts`、`circleAdmin.service.ts`、`circleAdmin.response.dto.ts`
   - `scripts/sql/circle_audit.sql`
-- `meta-travel-console`：`src/app/(admin)/circles/page.tsx`、`src/api/apiDefinitions.ts`、`src/api/globals.d.ts`（生成类型手补）
-- `meta-travel-app`：`src/api/globals.d.ts`、`src/subCircle/publish/index.vue`、`src/subCircle/detail/index.vue`、`src/locales/{zh-Hans,zh-Hant,en}.json`
+- `origo-travel-console`：`src/app/(admin)/circles/page.tsx`、`src/api/apiDefinitions.ts`、`src/api/globals.d.ts`（生成类型手补）
+- `origo-travel-app`：`src/api/globals.d.ts`、`src/subCircle/publish/index.vue`、`src/subCircle/detail/index.vue`、`src/locales/{zh-Hans,zh-Hant,en}.json`
 - 文档：本文件。

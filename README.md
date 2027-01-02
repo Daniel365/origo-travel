@@ -1,22 +1,22 @@
-# meta-travel 工作区
+# origo-travel 工作区
 
-> 品牌：中文 **沅弈游**，英文 **MetaTravel**（Nocturne 夜航视觉体系）。
+> 品牌：中文 **沅弈游**，英文 **OrigoTravel**（Nocturne 夜航视觉体系）。
 
-按 `shen-quan` 的方式组织的四子项目工作区：根目录只放编排资产，业务代码分在四个子项目（同一 Git 仓库 `Daniel365/meta-travel`），端口与 `shen-quan` 同角色完全对齐。
+按 `shen-quan` 的方式组织的四子项目工作区：根目录只放编排资产，业务代码分在四个子项目（同一 Git 仓库 `Daniel365/origo-travel`），端口与 `shen-quan` 同角色完全对齐。
 
 ## 目录与端口
 
 | 子项目 | 职责 | 启动命令 | 端口 | 对应 shen-quan |
 |---|---|---|---|---|
-| `meta-travel-backend` | NestJS 11 + Fastify（apps/console + apps/app） | `npm run dev:backend-console` / `npm run dev:backend-app` | 3000 / 3001 | `backend:console` / `backend:mp` |
-| `meta-travel-agent` | FastAPI 行程生成服务 | `npm run dev:agent-api` | 3100 | `agent:api` |
-| `meta-travel-console` | Next.js 16 运营管理端 | `npm run dev:console` | 5173 | `console` |
-| `meta-travel-app` | uni-app 3 C 端 H5 | `npm run dev:app` | 5174 | `app` |
+| `origo-travel-backend` | NestJS 11 + Fastify（apps/console + apps/app） | `npm run dev:backend-console` / `npm run dev:backend-app` | 3000 / 3001 | `backend:console` / `backend:mp` |
+| `origo-travel-agent` | FastAPI 行程生成服务 | `npm run dev:agent-api` | 3100 | `agent:api` |
+| `origo-travel-console` | Next.js 16 运营管理端 | `npm run dev:console` | 5173 | `console` |
+| `origo-travel-app` | uni-app 3 C 端 H5 | `npm run dev:app` | 5174 | `app` |
 
 访问地址：管理端 `http://localhost:5173`，C 端 H5 `http://localhost:5174`，管理端 API `http://localhost:3000`，用户端 API `http://localhost:3001`，Agent `http://localhost:3100`。
 
 > 两套工作区端口相同，不能同时运行；启动前用 `npm run stop:dry` 看占用。
-> 本地开发不启 Docker：PostgreSQL(54320) / Redis(63790) 走本机原生服务；Docker compose 仅用于部署，命名统一 `meta-travel-xxx`。
+> 本地开发不启 Docker：PostgreSQL(54330) / Redis(63800) 走本机原生服务；Docker compose 仅用于部署，命名统一 `origo-travel-xxx`。
 
 ## 常用命令（零依赖，Node >= 22.12）
 
@@ -45,18 +45,18 @@ npm run install:all       # 四个子仓库依次安装依赖
 
 `scripts/lib/projects.mjs` 定义目录、dev/build script、端口、分组、检查目标；`dev.mjs` / `stop.mjs` / `build.mjs` / `check.mjs` / `install.mjs` / `status.mjs` 全部从此读取。改端口时同步：
 
-- `meta-travel-backend`: `apps/console/src/main.ts`、`apps/app/src/main.ts`、`.env.development`、`.env.example`、`libs/middleground/src/agent/agentClient.ts` → `pnpm build` 重建 `dist`
-- `meta-travel-agent`: `app/config.py`、`.env.development`、`.env.example`、`Dockerfile`、`docker-compose.yml`
-- `meta-travel-console`: `package.json`、`next.config.ts`、`Dockerfile`
-- `meta-travel-app`: `.env.development`、`vite.config.ts`、`README.md`
+- `origo-travel-backend`: `apps/console/src/main.ts`、`apps/app/src/main.ts`、`.env.development`、`.env.example`、`libs/middleground/src/agent/agentClient.ts` → `pnpm build` 重建 `dist`
+- `origo-travel-agent`: `app/config.py`、`.env.development`、`.env.example`、`Dockerfile`、`docker-compose.yml`
+- `origo-travel-console`: `package.json`、`next.config.ts`、`Dockerfile`
+- `origo-travel-app`: `.env.development`、`vite.config.ts`、`README.md`
 
-详见 [AGENTS.md](AGENTS.md) 与 [.agents/skills/meta-travel-orchestrator/SKILL.md](.agents/skills/meta-travel-orchestrator/SKILL.md)。
+详见 [AGENTS.md](AGENTS.md) 与 [.agents/skills/origo-travel-orchestrator/SKILL.md](.agents/skills/origo-travel-orchestrator/SKILL.md)。
 
 ## 品牌与站点配置（site_config）
 
 参照 `shen-quan` 的 `site_config` 机制，品牌名、标语、版权、Logo/Icon 与可见平台统一由后端数据库管理，不在各端硬编码：
 
-- **唯一事实源**：`meta-travel-backend` 的 `site_config` + `site_config_translation` 表（`libs/middleground/src/entities/siteConfig.entity.ts`，`scripts/dbInit.ts` 幂等 seed 沅弈游 / 沅弈遊 / MetaTravel）。
+- **唯一事实源**：`origo-travel-backend` 的 `site_config` + `site_config_translation` 表（`libs/middleground/src/entities/siteConfig.entity.ts`，`scripts/dbInit.ts` 幂等 seed 沅弈游 / 沅弈遊 / OrigoTravel）。
 - **读取接口**：用户端 `GET /api/v1/site-config?platform=app`、管理端 `GET /api/v1/site-config`（`@Public()` + Redis 缓存 300s）；管理端 `PUT /api/v1/site-config` 保存后立即清缓存。
 - **管理页面**：管理端 `/site-config`（三语标题/标语/版权、Logo/Icon、平台勾选）。
-- **客户端兜底**：`meta-travel-app/src/store/siteConfigStore.ts` 与 `meta-travel-console/src/i18n/zhCN.ts` 均内置同值默认配置，接口不可用时仍显示 沅弈游 / MetaTravel，不出现空白或回退旧名。
+- **客户端兜底**：`origo-travel-app/src/store/siteConfigStore.ts` 与 `origo-travel-console/src/i18n/zhCN.ts` 均内置同值默认配置，接口不可用时仍显示 沅弈游 / OrigoTravel，不出现空白或回退旧名。

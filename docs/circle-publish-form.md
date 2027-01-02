@@ -1,6 +1,6 @@
 # 圈子发布表单重构：Wot 组件 + 自由发布 + #话题
 
-> 目标页面：`http://localhost:5174/#/subCircle/publish/index`（`meta-travel-app/src/subCircle/publish/index.vue`）
+> 目标页面：`http://localhost:5174/#/subCircle/publish/index`（`origo-travel-app/src/subCircle/publish/index.vue`）
 
 ## 一、现场问题（实测 + 读码）
 
@@ -77,8 +77,8 @@ interface CreatePostDto {
 
 ## 四、验收
 
-1. `meta-travel-app`：`pnpm type-check`、`pnpm lint`（只跑改动文件）。
-2. `meta-travel-backend`：`pnpm build`（或确认 dev watch 重新编译）。
+1. `origo-travel-app`：`pnpm type-check`、`pnpm lint`（只跑改动文件）。
+2. `origo-travel-backend`：`pnpm build`（或确认 dev watch 重新编译）。
 3. 浏览器（ego-browser）打开发布页：
    - 标题/正文可正常聚焦输入（零尺寸问题消失）；字数统计显示。
    - 类型选择器消失；正文输入 `#海边日落 #攻略` → 下方出现两个话题标签。

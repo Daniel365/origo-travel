@@ -26,6 +26,7 @@ import {
   taskById,
   pmCommand,
 } from './lib/projects.mjs'
+import { ensureLocalInfra } from './dev/ensure-local-infra.mjs'
 
 const argv = process.argv.slice(2)
 const useColor = process.stdout.isTTY && !process.env.NO_COLOR
@@ -175,6 +176,7 @@ async function main() {
     process.exitCode = 1
     return
   }
+  await ensureLocalInfra()
   return startTasks(ids)
 }
 

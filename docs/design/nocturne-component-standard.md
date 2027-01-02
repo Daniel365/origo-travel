@@ -1,9 +1,9 @@
-# 沅弈游（MetaTravel） · Nocturne 组件 UI 规范
+# 沅弈游（OrigoTravel） · Nocturne 组件 UI 规范
 
 > 版本 **v1.0 · 2026.12**  
 > 对齐：**Wot UI v2.6.0 文档语义**（项目当前依赖 `@wot-ui/ui ^2.3.1`，实际属性以 `wot info` / `wot doc` 为准）  
 > 视觉基准：Figma [`09 · 组件规范 / Nocturne Components`](https://www.figma.com/design/E8EMtRahbmlcvnlyKZSG84/Untitled?node-id=149-4071)（`149:4071`）  
-> 基础规范：[Nocturne UI 规范](./nocturne-ui-standard.md) · Figma [`01 · UI 规范 / 沅弈游（MetaTravel）Nocturne`](https://www.figma.com/design/E8EMtRahbmlcvnlyKZSG84/Untitled?node-id=149-3817)（`149:3817`）
+> 基础规范：[Nocturne UI 规范](./nocturne-ui-standard.md) · Figma [`01 · UI 规范 / 沅弈游（OrigoTravel）Nocturne`](https://www.figma.com/design/E8EMtRahbmlcvnlyKZSG84/Untitled?node-id=149-3817)（`149:3817`）
 
 ![Nocturne 组件规范](./previews/nocturne-component-standard.png)
 

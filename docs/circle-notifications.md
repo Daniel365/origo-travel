@@ -1,7 +1,7 @@
 # 圈子消息通知与 Socket.IO 技术方案
 
 > 状态：已定稿，按本文实施。参考实现：`shen-quan-pro-backend/libs/middleground/src/integration/notePush`（WS 通知渠道）与 `wechatPushMessage`（微信模板消息）。
-> 范围：meta-travel-backend（`apps/app`）、meta-travel-app、meta-travel-console（模板管理可后续接）。
+> 范围：origo-travel-backend（`apps/app`）、origo-travel-app、origo-travel-console（模板管理可后续接）。
 
 ## 1. 目标
 

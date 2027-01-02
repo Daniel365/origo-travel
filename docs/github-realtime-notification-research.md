@@ -64,7 +64,7 @@
 
 ## 3. 已落地的改进
 
-### 3.1 后端（`meta-travel-backend`）
+### 3.1 后端（`origo-travel-backend`）
 
 | 文件 | 改动 |
 |---|---|
@@ -74,7 +74,7 @@
 | `apps/app/src/realtime/realtime.service.ts` | Socket.IO 传输改为 `['websocket']` 单传输，去 sticky session 依赖 |
 | `apps/app/src/notification/wechat-template.service.ts` | 瞬时错误 1s/2s 退避重试最多 2 次；43101 归为 `skipped` 且不告警；40001/42001 单次刷新重放；`access_token` 获取单飞 + Redis/内存缓存 |
 
-### 3.2 用户端（`meta-travel-app`）
+### 3.2 用户端（`origo-travel-app`）
 
 | 文件 | 改动 |
 |---|---|

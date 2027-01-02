@@ -1,14 +1,15 @@
 {
-  "name": "meta-travel-workspace",
+  "name": "origo-travel-workspace",
   "version": "1.0.0",
   "private": true,
-  "description": "沅弈游（MetaTravel）四端工作区统一入口：一键启动、构建、检查、状态总览（端口对齐 shen-quan）",
+  "description": "沅弈游（OrigoTravel）四端工作区统一入口：一键启动、构建、检查、状态总览（端口对齐 shen-quan）",
   "type": "module",
   "engines": {
     "node": ">=22.12.0"
   },
   "scripts": {
     "dev": "node scripts/dev.mjs",
+    "dev:infra": "node scripts/dev/ensure-local-infra.mjs",
     "dev:list": "node scripts/dev.mjs --list",
     "dev:all": "node scripts/dev.mjs all",
     "dev:core": "node scripts/dev.mjs core",
@@ -44,13 +45,13 @@
     "check:list": "node scripts/check.mjs --list",
     "check:fix": "node scripts/check.mjs --fix",
     "status": "node scripts/status.mjs",
-    "gen:api": "pnpm --dir meta-travel-app gen:api && pnpm --dir meta-travel-console gen:api",
-    "gen:api:app": "pnpm --dir meta-travel-app gen:api",
-    "gen:api:console": "pnpm --dir meta-travel-console gen:api"
+    "gen:api": "pnpm --dir origo-travel-app gen:api && pnpm --dir origo-travel-console gen:api",
+    "gen:api:app": "pnpm --dir origo-travel-app gen:api",
+    "gen:api:console": "pnpm --dir origo-travel-console gen:api"
   },
   "keywords": [
-    "metatravel",
-    "meta-travel",
+    "origotravel",
+    "origo-travel",
     "workspace",
     "orchestrator"
   ],

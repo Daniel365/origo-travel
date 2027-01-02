@@ -1,8 +1,8 @@
-# AI 配置从 backend 透传到 meta-travel-agent · 技术实现文档
+# AI 配置从 backend 透传到 origo-travel-agent · 技术实现文档
 
 > 状态：定版，按本文实施。日期：2027-01-01。
 > 前置：`docs/system-config-and-email-verification.md`（`system_config` 配置中心，另一会话落地）。
-> 范围：`meta-travel-backend`（`libs/middleground`、`apps/app`）、`meta-travel-agent`（`app/services/plan`、`app/models`、`app/api`）。
+> 范围：`origo-travel-backend`（`libs/middleground`、`apps/app`）、`origo-travel-agent`（`app/services/plan`、`app/models`、`app/api`）。
 
 ## 1. 现状诊断：链路没通
 
@@ -211,13 +211,13 @@ class PlanRequest(CamelModel):
 
 ## 9. 验收清单
 
-1. `meta-travel-agent`：`pnpm test`（或 `node scripts/runPy.mjs --env ENVIRONMENT=test -m unittest discover -s tests -t .`）全绿；新增用例：
+1. `origo-travel-agent`：`pnpm test`（或 `node scripts/runPy.mjs --env ENVIRONMENT=test -m unittest discover -s tests -t .`）全绿；新增用例：
    - 请求带 `aiConfig{provider:mock}` → 200，`provider=mock`；
    - 请求带 `aiConfig{provider:openai, apiKey, apiBase, model}` → 走 mock transport 的上游且 Authorization/模型名来自请求体而非 env；
    - 请求带 `aiConfig{provider:nope}` → 400 `PLAN_AI_CONFIG_INVALID`；
    - 请求带 `aiConfig{provider:openai}` 无 key → 400 `PLAN_AI_CONFIG_INVALID`；
    - 请求不带 `aiConfig` → 仍走启动 provider（旧行为）。
-2. `meta-travel-backend`：`pnpm build:libs && pnpm build`、`pnpm lint`（只跑改动文件相关）通过；新增单测覆盖 `normalizeAiConfig`（默认值、白名单、非法 provider、openai 缺 key 抛码）。
+2. `origo-travel-backend`：`pnpm build:libs && pnpm build`、`pnpm lint`（只跑改动文件相关）通过；新增单测覆盖 `normalizeAiConfig`（默认值、白名单、非法 provider、openai 缺 key 抛码）。
 3. 本地起 `backend:app` + `agent:api`：把 `ai_config` 设为 `provider=mock` → 生成行程成功、日志 `provider=mock`；改 `provider=openai` 但留空 key → 503 `TRIP_AI_NOT_CONFIGURED`；恢复 mock 立即又能生成（验证即时生效、无重启）。
 4. 若配置了真实 key：日志 `provider=openai model=<配置的模型>`，`ai_generation_log` 记录一致。
 
@@ -225,7 +225,7 @@ class PlanRequest(CamelModel):
 
 ### 10.1 实际落地与第 5/6 节描述的差异
 
-- **Agent（`meta-travel-agent`）**：`ProviderFactory.create(*, settings, ai_config=None)` 不重建 Settings，而是对现有 settings 做 `model_copy(update=...)` 覆盖 `api_key/api_base/model/timeout/temperature`；`PlanService` 新增可注入的 `factory` 参数供测试替身使用。`aiConfig` 缺省/null → 维持启动 provider；非法结构、未知 provider、openai 缺 key、`apiBase` 非 http(s) → `PlanAiConfigInvalidError` → 400 `PLAN_AI_CONFIG_INVALID`。错误文本不回显 key。
+- **Agent（`origo-travel-agent`）**：`ProviderFactory.create(*, settings, ai_config=None)` 不重建 Settings，而是对现有 settings 做 `model_copy(update=...)` 覆盖 `api_key/api_base/model/timeout/temperature`；`PlanService` 新增可注入的 `factory` 参数供测试替身使用。`aiConfig` 缺省/null → 维持启动 provider；非法结构、未知 provider、openai 缺 key、`apiBase` 非 http(s) → `PlanAiConfigInvalidError` → 400 `PLAN_AI_CONFIG_INVALID`。错误文本不回显 key。
 - **Backend**：`AiConfigService.resolveForRequest()` 注入 `SystemConfigService.getConfig({ key: 'ai_config' })`，走 Redis 缓存 `system-config:ai_config`（TTL 300s，console 写入后 `invalidate`，因此改完下一次生成即生效、无需重启）。`ai_config` 不存在 / 值为空 / schema 非法 → 返回 `null`，请求体不带 `aiConfig`（agent 按 env 旧行为）；`provider=openai` 且 `apiKey` 为空 → 抛 `TRIP_AI_NOT_CONFIGURED`(503)，日志只记 `ai_config provider=openai but api_key is empty`；`provider=mock` 时不下发 `apiKey`。`AgentClient` 对 agent 的 `400 + code=PLAN_AI_CONFIG_INVALID` 记 warn 并映射为 `TRIP_AI_NOT_CONFIGURED`；其余 5xx/网络错误维持 `TRIP_AGENT_UNAVAILABLE`(502)。
 - **存储与掩码**：`system_config.value` 用字段加密 transformer 入库（AES-256-GCM，信封 `v1:<iv>:<tag>:<ciphertext>`，密钥 `sha256(FIELD_CRYPTO_MASTER_KEY || JWT_SECRET)`）。console 读接口按字段名正则（`pass|secret|token|api_key|access_key`）把 `api_key` 掩码为 `******`；写走 `PUT /api/v1/system-config/update/:id`，body `{ value: "<整段 JSON 字符串>" }`；`reveal-secret/:id` 为独立端点。
 - **种子**：`ai_config` 已存在则跳过，不覆盖已有配置；默认值 `{provider:'mock', api_key:'', api_base:'https://api.openai.com/v1', model:'gpt-4o-mini', timeout:60, temperature:0.4}`。

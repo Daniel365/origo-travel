@@ -1,7 +1,7 @@
 # AI 生成实时化：SSE 进度流 + Socket.IO 任务事件
 
 > 状态：已定稿，按本文实施。前置：`circle-notifications.md` §7 的 `RealtimeModule` / Socket.IO 网关（同一实例、同一连接）。
-> 范围：meta-travel-backend（`apps/app`）、meta-travel-agent（核对能力边界即可）、meta-travel-app（H5 首页）。
+> 范围：origo-travel-backend（`apps/app`）、origo-travel-agent（核对能力边界即可）、origo-travel-app（H5 首页）。
 
 ## 1. 现状与问题
 

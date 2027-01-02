@@ -1,4 +1,4 @@
-# 沅弈游（MetaTravel） · 个人资料与旅行偏好（实现基线）
+# 沅弈游（OrigoTravel） · 个人资料与旅行偏好（实现基线）
 
 > 状态：已确认方案，可直接实现  
 > 范围：`travel-companion-backend`、`travel-companion-app`  

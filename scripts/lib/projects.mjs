@@ -13,30 +13,30 @@
 import { fileURLToPath } from 'node:url'
 import { dirname, join, resolve } from 'node:path'
 
-/** 工作区根目录。默认是本文件上两级；META_TRAVEL_ROOT 可覆盖（便于演练） */
-export const ROOT = process.env.META_TRAVEL_ROOT
-  ? resolve(process.env.META_TRAVEL_ROOT)
+/** 工作区根目录。默认是本文件上两级；ORIGO_TRAVEL_ROOT 可覆盖（便于演练） */
+export const ROOT = process.env.ORIGO_TRAVEL_ROOT
+  ? resolve(process.env.ORIGO_TRAVEL_ROOT)
   : resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
 
 /** 四个子仓库（各自独立项目，互不嵌套，工作区根层只放编排资产） */
 export const REPOS = {
   backend: {
-    dir: 'meta-travel-backend',
+    dir: 'origo-travel-backend',
     pm: 'pnpm',
     label: 'NestJS 11 + Fastify monorepo · 2 个应用（唯一数据源）',
   },
   agent: {
-    dir: 'meta-travel-agent',
+    dir: 'origo-travel-agent',
     pm: 'pnpm',
     label: 'FastAPI 行程生成与判定服务（无状态）',
   },
   console: {
-    dir: 'meta-travel-console',
+    dir: 'origo-travel-console',
     pm: 'pnpm',
     label: '运营管理端 Next.js 16 + React 19',
   },
   app: {
-    dir: 'meta-travel-app',
+    dir: 'origo-travel-app',
     pm: 'pnpm',
     label: 'C 端 uni-app 3 + Vue 3 + Wot UI（H5 / 小程序 / App）',
   },

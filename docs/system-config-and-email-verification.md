@@ -1,6 +1,6 @@
 # system_config 与邮箱验证码体系 · 技术实现文档
 
-> 参照 `/Applications/MyWork/shen-quan` 已跑通的「系统配置 + 邮件服务 + 邮箱验证码 + 账号绑定/找回」全链路，落到 `meta-travel` 四端。
+> 参照 `/Applications/MyWork/shen-quan` 已跑通的「系统配置 + 邮件服务 + 邮箱验证码 + 账号绑定/找回」全链路，落到 `origo-travel` 四端。
 > 文档状态：定版，作为实现与验收依据。日期：2027-01-01。
 
 ## 1. 目标与范围
@@ -8,11 +8,11 @@
 1. 新增 `system_config` 系统配置中心，集中管理可变运行配置，首期承载邮件服务配置与邮箱验证开关，后续可扩展任意 key。
 2. 新增邮箱验证码能力，覆盖：C 端注册验证、C 端忘记密码、C 端换绑邮箱、后台管理员绑定邮箱、后台忘记密码。
 3. 后台管理账号（`console_user`）支持绑定邮箱：管理员创建/编辑可直接填写邮箱；管理员本人可通过验证码自助绑定；后台登录支持「用户名或邮箱」；绑定邮箱后可走邮箱验证码找回密码。
-4. 遵循工作区硬约束：业务数据只经 `meta-travel-backend`；接口符合 `meta-travel-api-naming` 五动作规范；前后端类型由 `alova gen` 从 Swagger 生成，生成物不手改；三语文案同步。
+4. 遵循工作区硬约束：业务数据只经 `origo-travel-backend`；接口符合 `origo-travel-api-naming` 五动作规范；前后端类型由 `alova gen` 从 Swagger 生成，生成物不手改；三语文案同步。
 
 ## 2. 参照实现与差异决策
 
-| 维度 | shen-quan 参照 | meta-travel 落地决策 |
+| 维度 | shen-quan 参照 | origo-travel 落地决策 |
 |---|---|---|
 | 配置表 | `common_system_config`，`value` 经 `createFieldCryptoTransformer()` AES-256-GCM | `system_config`，沿用 BaseEntity(uuid/created_at/updated_at)，`value` 同款 AES-256-GCM，统一 `v1:` 前缀 |
 | 配置读取 | `getConfig` Redis `system-config:${key}` 300s + `__MISSING__` 负缓存 | 一致；`CacheService` 只支持精确 `del`，保存/删除时按 key 列表逐键失效 |
@@ -96,7 +96,7 @@ libs/middleground/src/email/
   "smtp_secure": true,
   "smtp_user": "",
   "smtp_pass": "",
-  "from_name": "沅弈游 MetaTravel"
+  "from_name": "沅弈游 OrigoTravel"
 }
 ```
 
@@ -188,7 +188,7 @@ libs/middleground/src/email/
 
 ## 6. 前端改造
 
-### 6.1 `meta-travel-console`
+### 6.1 `origo-travel-console`
 - `src/app/(admin)/system-config/page.tsx`：新增系统配置页，`email_config` 使用结构化表单（provider 切换 local/smtp、主机/端口/加密/账号/发件人、密码掩码 + 「查看密钥」调 `revealSecret`）；`email_verification` 三项开关；支持通用 key/type/value 新增与编辑；状态启停。
 - `src/config/nav.ts` + `src/i18n/zhCN.ts`：系统管理组新增「系统配置」与对应文案。
 - `src/app/(admin)/system-users/page.tsx`：创建/编辑表单增邮箱字段与列表列；顶部增加「绑定我的邮箱」入口（验证码绑定到当前登录管理员）。
@@ -196,7 +196,7 @@ libs/middleground/src/email/
 - `src/app/login/page.tsx`：登录标签支持邮箱；新增「忘记密码」弹窗（邮箱 → 验证码 → 新密码）；`src/api/types/console.ts` 增 `email`。
 - 生成物 `src/api/apiDefinitions.ts` / `createApis.ts` / `globals.d.ts` 通过 `pnpm gen:api` 重生成，不手改。
 
-### 6.2 `meta-travel-app`
+### 6.2 `origo-travel-app`
 - `src/subUser/login/index.vue`：注册表单增验证码输入 + 「获取验证码」60s 倒计时；登录页增「忘记密码」入口与重置弹窗；注册/重置走 `Apis.auth.register`、`Apis.auth.sendCode`、`Apis.auth.forgotPassword`。
 - `src/subUser/profile/index.vue`：换绑邮箱增验证码输入与发送按钮。
 - 两端都调用 `GET /email/status` 动态决定是否展示验证码输入；`localMode` 下非生产响应返回 `devCode` 用于本地端到端验收。
